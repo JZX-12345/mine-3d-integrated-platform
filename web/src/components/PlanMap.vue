@@ -121,6 +121,7 @@ const routeSource = new VectorSource()
 const sectionSource = new VectorSource()
 const tempSource = new VectorSource()
 const portalSource = new VectorSource()
+const labelSource = new VectorSource()
 
 const gridLayer = new VectorLayer({
   source: gridSource,
@@ -133,6 +134,14 @@ const routeLayer = new VectorLayer({ source: routeSource, style: styleFor, zInde
 const sectionLayer = new VectorLayer({ source: sectionSource, style: styleFor, zIndex: 30 })
 const tempLayer = new VectorLayer({ source: tempSource, style: styleFor, zIndex: 40 })
 const portalLayer = new VectorLayer({ source: portalSource, style: styleFor, zIndex: 50 })
+const labelLayer = new VectorLayer({
+  source: labelSource,
+  style: styleFor,
+  zIndex: 60,
+  declutter: true,
+  updateWhileAnimating: false,
+  updateWhileInteracting: false,
+})
 
 const portalIcon = new Icon({
   src: PORTAL_ICON_SRC,
@@ -175,7 +184,7 @@ function styleFor(feature: FeatureLike): Style | Style[] {
     const axis = Boolean(feature.get('axis'))
     return new Style({
       stroke: new Stroke({
-        color: axis ? 'rgba(117, 171, 190, 0.18)' : 'rgba(117, 171, 190, 0.078)',
+        color: axis ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.065)',
         width: axis ? 1.2 : 1,
         lineDash: axis ? [5, 7] : undefined,
       }),
@@ -185,10 +194,11 @@ function styleFor(feature: FeatureLike): Style | Style[] {
   if (kind === 'grid-label') {
     const labelX = feature.get('labelOnX') as boolean | undefined
     return new Style({
+      zIndex: 1,
       text: new Text({
         text: String(feature.get('labelText') ?? ''),
-        font: '10px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
-        fill: new Fill({ color: 'rgba(139, 177, 196, 0.58)' }),
+        font: '12px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+        fill: new Fill({ color: 'rgba(255, 255, 255, 0.42)' }),
         textAlign: labelX ? 'center' : 'right',
         textBaseline: labelX ? 'top' : 'middle',
       }),
@@ -198,7 +208,7 @@ function styleFor(feature: FeatureLike): Style | Style[] {
   if (kind === 'route-line') {
     const highlight = selected || target
     const stroke = new Stroke({
-      color: selected ? '#72f7e1' : target ? '#b9f2d9' : active ? '#3ed7c2' : 'rgba(95, 148, 172, 0.72)',
+      color: selected ? '#72f7e1' : target ? '#f3f4f5' : active ? '#3ed7c2' : 'rgba(170, 177, 184, 0.58)',
       width: highlight ? 4.1 : active ? 3.2 : 2.2,
       lineCap: 'round',
       lineJoin: 'round',
@@ -208,7 +218,7 @@ function styleFor(feature: FeatureLike): Style | Style[] {
       styles.push(
         new Style({
           stroke: new Stroke({
-            color: selected ? 'rgba(68, 232, 209, 0.2)' : 'rgba(185, 242, 217, 0.14)',
+            color: selected ? 'rgba(62, 224, 197, 0.18)' : 'rgba(255, 255, 255, 0.14)',
             width: 14,
             lineCap: 'round',
             lineJoin: 'round',
@@ -221,7 +231,7 @@ function styleFor(feature: FeatureLike): Style | Style[] {
       styles.push(
         new Style({
           stroke: new Stroke({
-            color: 'rgba(245, 255, 248, 0.9)',
+            color: 'rgba(255, 255, 255, 0.85)',
             width: 1.2,
             lineDash: [2, 8],
             lineCap: 'round',
@@ -233,36 +243,40 @@ function styleFor(feature: FeatureLike): Style | Style[] {
   }
 
   if (kind === 'route-label') {
+    if (!visible.routes) return []
     return new Style({
+      zIndex: selected ? 100 : target ? 90 : active ? 40 : 20,
       text: new Text({
         text: String(feature.get('labelText') ?? ''),
         font: '600 12px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
-        fill: new Fill({ color: selected || target ? '#e2fff9' : '#c4dbe4' }),
+        fill: new Fill({ color: selected || target ? '#f3f4f5' : '#c6cbd0' }),
         backgroundFill: new Fill({
-          color: selected || target ? 'rgba(11, 53, 59, 0.94)' : 'rgba(7, 21, 36, 0.88)',
+          color: 'rgba(15, 17, 19, 0.94)',
         }),
         backgroundStroke: new Stroke({
-          color: selected || target ? 'rgba(90, 239, 216, 0.62)' : 'rgba(123, 169, 189, 0.25)',
+          color: selected ? 'rgba(62, 224, 197, 0.6)' : target ? 'rgba(255, 255, 255, 0.58)' : 'rgba(255, 255, 255, 0.16)',
           width: 1,
         }),
         padding: [5, 8, 4, 8],
-        offsetY: -12,
+        offsetY: -16,
         textAlign: 'center',
       }),
     })
   }
 
   if (kind === 'chainage') {
+    if (!visible.routes) return []
     return new Style({
+      zIndex: 2,
       image: new CircleStyle({
         radius: 2.1,
-        fill: new Fill({ color: '#0a1d2e' }),
-        stroke: new Stroke({ color: 'rgba(127, 189, 206, 0.85)', width: 1.2 }),
+        fill: new Fill({ color: '#0c0e10' }),
+        stroke: new Stroke({ color: 'rgba(190, 196, 202, 0.7)', width: 1.2 }),
       }),
       text: new Text({
         text: String(feature.get('labelText') ?? ''),
-        font: '10px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
-        fill: new Fill({ color: 'rgba(157, 192, 208, 0.82)' }),
+        font: '12px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+        fill: new Fill({ color: 'rgba(185, 190, 196, 0.82)' }),
         offsetY: 14,
         textAlign: 'center',
         textBaseline: 'top',
@@ -273,12 +287,12 @@ function styleFor(feature: FeatureLike): Style | Style[] {
   if (kind === 'section-line') {
     const highlight = selected || target
     const styles: Style[] = []
-    if (highlight) {
-      styles.push(
-        new Style({
-          stroke: new Stroke({
-            color: selected ? 'rgba(62, 224, 197, 0.22)' : 'rgba(255, 207, 119, 0.2)',
-            width: 13,
+      if (highlight) {
+        styles.push(
+          new Style({
+            stroke: new Stroke({
+              color: selected ? 'rgba(62, 224, 197, 0.2)' : 'rgba(255, 255, 255, 0.16)',
+              width: 13,
             lineCap: 'round',
           }),
         }),
@@ -287,7 +301,7 @@ function styleFor(feature: FeatureLike): Style | Style[] {
     styles.push(
       new Style({
         stroke: new Stroke({
-          color: selected ? '#8bfbe7' : target ? '#ffd47c' : active ? '#c0e4eb' : 'rgba(135, 172, 190, 0.62)',
+          color: selected ? '#8bfbe7' : target ? '#f3f4f5' : active ? '#c0e4eb' : 'rgba(175, 183, 191, 0.54)',
           width: highlight ? 4 : 2.2,
           lineCap: 'round',
         }),
@@ -297,22 +311,24 @@ function styleFor(feature: FeatureLike): Style | Style[] {
   }
 
   if (kind === 'section-label') {
+    if (!visible.sections) return []
     return new Style({
+      zIndex: selected ? 100 : target ? 90 : active ? 50 : 10,
       text: new Text({
         text: String(feature.get('labelText') ?? ''),
-        font: '600 10px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+        font: '600 12px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
         fill: new Fill({
-          color: selected ? '#042a28' : target ? '#3b290a' : active ? '#cfe8ee' : '#90a9b7',
+          color: selected ? '#052a27' : target ? '#f3f4f5' : active ? '#e6e9ec' : '#aab0b6',
         }),
         backgroundFill: new Fill({
-          color: selected ? '#62eed8' : target ? '#ffd27a' : 'rgba(8, 24, 39, 0.88)',
+          color: selected ? '#62eed8' : 'rgba(15, 17, 19, 0.94)',
         }),
         backgroundStroke: new Stroke({
-          color: selected || target ? 'transparent' : active ? 'rgba(126, 173, 193, 0.28)' : 'rgba(126, 173, 193, 0.14)',
+          color: target ? 'rgba(255, 255, 255, 0.66)' : selected ? 'transparent' : active ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.1)',
           width: 1,
         }),
         padding: [3, 5, 2, 5],
-        offsetY: -14,
+        offsetY: -16,
         textAlign: 'center',
       }),
     })
@@ -339,7 +355,7 @@ function styleFor(feature: FeatureLike): Style | Style[] {
             radius: 12.5,
             fill: new Fill({ color: 'rgba(8, 24, 38, 0)' }),
             stroke: new Stroke({
-              color: selected ? '#65f2da' : '#ffe3a3',
+              color: selected ? '#65f2da' : '#f3f4f5',
               width: 2,
               lineDash: selected ? undefined : [3, 3],
             }),
@@ -360,16 +376,18 @@ function styleFor(feature: FeatureLike): Style | Style[] {
   }
 
   if (kind === 'temp-label') {
+    if (!visible.temps) return []
     return new Style({
+      zIndex: selected ? 100 : target ? 90 : Boolean(feature.get('abnormal')) ? 30 : 5,
       text: new Text({
         text: String(feature.get('labelText') ?? ''),
-        font: '600 10px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+        font: '600 12px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
         fill: new Fill({ color: Boolean(feature.get('abnormal')) ? '#ffd394' : '#a7cceb' }),
         backgroundFill: new Fill({
-          color: selected || target ? 'rgba(11, 45, 52, 0.94)' : 'rgba(7, 21, 36, 0.8)',
+          color: 'rgba(15, 17, 19, 0.94)',
         }),
         backgroundStroke: new Stroke({
-          color: selected ? 'rgba(101, 242, 218, 0.56)' : target ? 'rgba(255, 215, 132, 0.5)' : 'transparent',
+          color: selected ? 'rgba(101, 242, 218, 0.56)' : target ? 'rgba(255, 255, 255, 0.58)' : 'transparent',
           width: 1,
         }),
         padding: [2, 4, 1, 4],
@@ -384,9 +402,9 @@ function styleFor(feature: FeatureLike): Style | Style[] {
     return new Style({
       image: new CircleStyle({
         radius: 23,
-        fill: new Fill({ color: selected ? 'rgba(62, 224, 197, 0.08)' : 'rgba(255, 212, 124, 0.06)' }),
+        fill: new Fill({ color: selected ? 'rgba(62, 224, 197, 0.08)' : 'rgba(255, 255, 255, 0.05)' }),
         stroke: new Stroke({
-          color: selected ? '#62f2da' : '#ffe2a0',
+          color: selected ? '#62f2da' : '#f3f4f5',
           width: 1.8,
           lineDash: selected ? undefined : [4, 4],
         }),
@@ -397,17 +415,23 @@ function styleFor(feature: FeatureLike): Style | Style[] {
   if (kind === 'portal-icon') {
     return new Style({
       image: portalIcon,
+    })
+  }
+
+  if (kind === 'portal-label') {
+    return new Style({
+      zIndex: selected ? 100 : target ? 90 : 80,
       text: new Text({
         text: '地面入口',
-        font: '600 11px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
-        fill: new Fill({ color: selected || target ? '#dbfff6' : '#b8d4dd' }),
-        backgroundFill: new Fill({ color: 'rgba(7, 21, 36, 0.9)' }),
+        font: '600 12px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+        fill: new Fill({ color: selected || target ? '#f3f4f5' : '#c6cbd0' }),
+        backgroundFill: new Fill({ color: 'rgba(15, 17, 19, 0.94)' }),
         backgroundStroke: new Stroke({
-          color: selected || target ? 'rgba(90, 239, 216, 0.55)' : 'rgba(123, 169, 189, 0.24)',
+          color: selected ? 'rgba(62, 224, 197, 0.6)' : target ? 'rgba(255, 255, 255, 0.58)' : 'rgba(255, 255, 255, 0.16)',
           width: 1,
         }),
-        padding: [3, 6, 2, 6],
-        offsetY: -30,
+        padding: [4, 7, 3, 7],
+        offsetY: -32,
         textAlign: 'center',
       }),
     })
@@ -475,7 +499,7 @@ function buildGrid(extent: [number, number, number, number]) {
       text: `${Number(x.toFixed(2))}`,
     })
     label.set('labelOnX', true)
-    gridSource.addFeature(label)
+    labelSource.addFeature(label)
   }
 
   for (let index = 0; index <= countY; index += 1) {
@@ -489,7 +513,7 @@ function buildGrid(extent: [number, number, number, number]) {
       text: `${Number(y.toFixed(2))}`,
     })
     label.set('labelOnX', false)
-    gridSource.addFeature(label)
+    labelSource.addFeature(label)
   }
 }
 
@@ -499,6 +523,7 @@ function rebuildFeatures() {
   sectionSource.clear()
   tempSource.clear()
   portalSource.clear()
+  labelSource.clear()
 
   const data = props.data
   const portal: Point3 = isPoint3(data.portal) ? data.portal : [0, 0, 0]
@@ -510,6 +535,12 @@ function rebuildFeatures() {
   )
   portalSource.addFeature(
     makeFeature(new Point([portal[0], portal[1]]), 'portal-icon', {
+      objectId: 'portal',
+      pickKind: 'portal',
+    }),
+  )
+  labelSource.addFeature(
+    makeFeature(new Point([portal[0], portal[1]]), 'portal-label', {
       objectId: 'portal',
       pickKind: 'portal',
     }),
@@ -533,7 +564,7 @@ function rebuildFeatures() {
     const total = horizontalLength(route)
     const middle = pointOnRouteAt(route, total / 2)
     if (middle) {
-      routeSource.addFeature(
+      labelSource.addFeature(
         makeFeature(new Point([middle.x, middle.y]), 'route-label', {
           objectId: route.id,
           pickKind: 'route',
@@ -547,7 +578,7 @@ function rebuildFeatures() {
       for (let distance = chainageStep; distance < total - chainageStep * 0.2; distance += chainageStep) {
         const at = pointOnRouteAt(route, distance)
         if (!at) continue
-        routeSource.addFeature(
+        labelSource.addFeature(
           makeFeature(new Point([at.x, at.y]), 'chainage', {
             text: `${Number(distance.toFixed(1))}`,
           }),
@@ -577,7 +608,7 @@ function rebuildFeatures() {
         pickKind: 'section',
       }),
     )
-    sectionSource.addFeature(
+    labelSource.addFeature(
       makeFeature(new Point([x, y]), 'section-label', {
         objectId: section.id,
         pickKind: 'section',
@@ -601,7 +632,7 @@ function rebuildFeatures() {
       text: temp.id,
     })
     label.set('abnormal', Boolean(temp.abnormal))
-    tempSource.addFeature(label)
+    labelSource.addFeature(label)
   }
 
   buildGrid(sceneExtent())
@@ -715,6 +746,7 @@ function applyVisibility() {
   routeLayer.setVisible(visible.routes)
   sectionLayer.setVisible(visible.sections)
   tempLayer.setVisible(visible.temps)
+  labelLayer.changed()
 }
 
 function refreshStyles() {
@@ -743,7 +775,7 @@ onMounted(() => {
 
   const localMap = new OlMap({
     target: mapHost.value,
-    layers: [gridLayer, routeLayer, sectionLayer, tempLayer, portalLayer],
+    layers: [gridLayer, routeLayer, sectionLayer, tempLayer, portalLayer, labelLayer],
     view: localView,
     controls: defaultControls({ zoom: false, rotate: false, attribution: false }),
   })
@@ -884,7 +916,6 @@ onBeforeUnmount(() => {
       <div class="tool-divider"></div>
       <label class="quick-locate">
         <span class="quick-locate-heading">
-          <UiIcon name="locate" :size="12" />
           快速定位
         </span>
         <span class="quick-select-wrap">
@@ -911,14 +942,6 @@ onBeforeUnmount(() => {
       <span class="legend-item">
         <UiIcon name="arch" :size="14" class="legend-arch" />
         地面入口
-      </span>
-      <span v-if="visible.routes" class="legend-item">
-        <i class="legend-line" aria-hidden="true"></i>
-        巷道中线
-      </span>
-      <span v-if="visible.sections" class="legend-item">
-        <i class="legend-tick" aria-hidden="true"></i>
-        已测断面
       </span>
       <span v-if="visible.temps" class="legend-item">
         <i class="legend-dot is-abnormal" aria-hidden="true"></i>
@@ -952,9 +975,7 @@ onBeforeUnmount(() => {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background:
-    radial-gradient(900px 520px at 54% 43%, rgba(22, 66, 83, 0.25), transparent 67%),
-    linear-gradient(155deg, #0a1b2d 0%, #071626 56%, #06121f 100%);
+  background: #0b0d0f;
 }
 
 .plan-canvas {
@@ -969,64 +990,59 @@ onBeforeUnmount(() => {
 
 .map-north {
   position: absolute;
-  top: 64px;
+  top: 16px;
   left: 16px;
   z-index: 8;
   display: flex;
-  width: 42px;
-  height: 62px;
+  width: 40px;
+  height: 54px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--font-xs);
   font-weight: 600;
   line-height: 1.2;
   border: 1px solid var(--line);
-  border-radius: 11px;
-  background: rgba(7, 20, 34, 0.88);
-  box-shadow: 0 8px 24px rgba(0, 7, 16, 0.22);
-  backdrop-filter: blur(12px);
+  border-radius: var(--radius-sm);
+  background: rgba(15, 17, 19, 0.94);
   pointer-events: none;
 }
 
 .north-arrow {
-  color: var(--accent);
+  color: var(--text-2);
   transform: rotate(-90deg);
 }
 
 .map-tools {
   position: absolute;
-  top: 64px;
+  top: 16px;
   right: 16px;
   z-index: 9;
-  width: 160px;
-  padding: 8px;
+  width: 168px;
+  padding: 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: rgba(7, 20, 34, 0.9);
-  box-shadow: 0 12px 34px rgba(0, 7, 16, 0.25);
-  backdrop-filter: blur(14px);
+  border-radius: var(--radius-sm);
+  background: rgba(15, 17, 19, 0.94);
 }
 
 .tools-heading {
-  padding: 2px 6px 5px;
+  padding: 0 4px 6px;
   color: var(--text-3);
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-size: var(--font-xs);
+  line-height: 1.4;
 }
 
 .layer-toggle {
   display: flex;
   width: 100%;
-  min-height: 30px;
+  min-height: 32px;
   align-items: center;
-  gap: 7px;
-  padding: 4px 6px;
-  border-radius: 7px;
+  gap: 8px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--font-sm);
   text-align: left;
   transition:
     background 0.16s ease,
@@ -1034,7 +1050,7 @@ onBeforeUnmount(() => {
 }
 
 .layer-toggle:hover {
-  background: rgba(68, 130, 158, 0.16);
+  background: var(--surface-soft);
   color: var(--text-1);
 }
 
@@ -1051,7 +1067,6 @@ onBeforeUnmount(() => {
   height: 7px;
   flex: 0 0 auto;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.05);
 }
 
 .layer-name {
@@ -1062,13 +1077,13 @@ onBeforeUnmount(() => {
 .toggle-track {
   position: relative;
   display: inline-flex;
-  width: 25px;
+  width: 26px;
   height: 14px;
   flex: 0 0 auto;
   align-items: center;
   padding: 2px;
   border-radius: 999px;
-  background: rgba(118, 148, 165, 0.25);
+  background: rgba(255, 255, 255, 0.16);
   transition: background 0.16s ease;
 }
 
@@ -1076,24 +1091,24 @@ onBeforeUnmount(() => {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #9ab0ba;
+  background: #9aa1a8;
   transition:
     transform 0.16s ease,
     background 0.16s ease;
 }
 
 .layer-toggle[aria-pressed='true'] .toggle-track {
-  background: rgba(62, 224, 197, 0.25);
+  background: rgba(62, 224, 197, 0.3);
 }
 
 .layer-toggle[aria-pressed='true'] .toggle-track > span {
   background: var(--accent);
-  transform: translateX(11px);
+  transform: translateX(12px);
 }
 
 .tool-divider {
   height: 1px;
-  margin: 6px 4px;
+  margin: 8px 2px;
   background: var(--line);
 }
 
@@ -1105,39 +1120,33 @@ onBeforeUnmount(() => {
 
 .zoom-row button {
   display: grid;
-  height: 31px;
+  height: 32px;
   place-items: center;
+  border-radius: var(--radius-sm);
   color: var(--text-2);
-  border: 1px solid transparent;
-  border-radius: 7px;
   transition:
     color 0.16s ease,
-    background 0.16s ease,
-    border-color 0.16s ease;
+    background 0.16s ease;
 }
 
 .zoom-row button:hover {
-  color: var(--accent-strong);
-  border-color: rgba(62, 224, 197, 0.2);
-  background: var(--accent-soft);
+  background: var(--surface-soft);
+  color: var(--text-1);
 }
 
 .quick-locate {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   padding: 0 2px 1px;
 }
 
 .quick-locate-heading {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px;
+  padding: 0 2px;
   color: var(--text-3);
-  font-size: 10px;
-  line-height: 1.35;
+  font-size: var(--font-xs);
+  line-height: 1.4;
 }
 
 .quick-select-wrap {
@@ -1148,16 +1157,16 @@ onBeforeUnmount(() => {
 .quick-select-wrap select {
   display: block;
   width: 100%;
-  height: 29px;
-  padding: 0 24px 0 8px;
+  height: 34px;
+  padding: 0 26px 0 9px;
   overflow: hidden;
-  border: 1px solid rgba(125, 178, 198, 0.18);
-  border-radius: 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
   outline: none;
   appearance: none;
-  background: rgba(5, 18, 31, 0.58);
+  background: var(--bg-1);
   color: var(--text-2);
-  font-size: 10.5px;
+  font-size: var(--font-xs);
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1166,25 +1175,25 @@ onBeforeUnmount(() => {
 }
 
 .quick-select-wrap select:hover {
-  border-color: rgba(62, 224, 197, 0.36);
+  border-color: var(--line-strong);
 }
 
 .quick-select-wrap select:focus-visible {
-  border-color: rgba(62, 224, 197, 0.6);
-  outline: 2px solid rgba(62, 224, 197, 0.3);
+  border-color: var(--accent-line);
+  outline: 2px solid var(--accent-soft);
   outline-offset: 1px;
 }
 
 .quick-select-wrap select option,
 .quick-select-wrap select optgroup {
-  background: #0e2234;
-  color: #eaf6f9;
+  background: var(--surface-raised);
+  color: var(--text-1);
 }
 
 .quick-chevron {
   position: absolute;
   top: 50%;
-  right: 6px;
+  right: 8px;
   color: var(--text-3);
   pointer-events: none;
   transform: translateY(-50%);
@@ -1192,23 +1201,21 @@ onBeforeUnmount(() => {
 
 .map-legend {
   position: absolute;
-  bottom: 14px;
+  bottom: 16px;
   left: 16px;
   z-index: 8;
   display: flex;
-  max-width: calc(100% - 196px);
+  max-width: calc(100% - 210px);
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
-  padding: 8px 11px;
+  padding: 7px 10px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(7, 20, 34, 0.86);
-  box-shadow: 0 8px 24px rgba(0, 7, 16, 0.2);
+  border-radius: var(--radius-sm);
+  background: rgba(15, 17, 19, 0.94);
   color: var(--text-2);
-  font-size: 11.5px;
-  line-height: 1.3;
-  backdrop-filter: blur(12px);
+  font-size: var(--font-xs);
+  line-height: 1.4;
   pointer-events: none;
 }
 
@@ -1225,23 +1232,7 @@ onBeforeUnmount(() => {
 }
 
 .legend-arch {
-  color: var(--accent);
-}
-
-.legend-line {
-  display: inline-block;
-  width: 18px;
-  height: 0;
-  border-top: 2px solid #43d8c3;
-  border-radius: 999px;
-}
-
-.legend-tick {
-  display: inline-block;
-  width: 2px;
-  height: 10px;
-  border-radius: 2px;
-  background: #c0e4eb;
+  color: var(--text-2);
 }
 
 .legend-dot {
@@ -1253,8 +1244,7 @@ onBeforeUnmount(() => {
 }
 
 .legend-dot.is-abnormal {
-  background: #ffbd69;
-  box-shadow: 0 0 0 3px rgba(255, 189, 105, 0.14);
+  background: var(--amber);
 }
 
 .legend-dot.is-normal {
@@ -1264,38 +1254,36 @@ onBeforeUnmount(() => {
 .map-coordinate {
   position: absolute;
   right: 16px;
-  bottom: 48px;
+  bottom: 50px;
   z-index: 8;
   padding: 5px 9px;
   border: 1px solid var(--line);
-  border-radius: 7px;
-  background: rgba(7, 20, 34, 0.82);
+  border-radius: var(--radius-sm);
+  background: rgba(15, 17, 19, 0.88);
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--font-xs);
   font-variant-numeric: tabular-nums;
-  line-height: 1.3;
-  backdrop-filter: blur(10px);
+  line-height: 1.4;
   pointer-events: none;
   white-space: nowrap;
 }
 
 .map-scale {
   position: absolute;
-  right: 17px;
-  bottom: 15px;
+  right: 16px;
+  bottom: 16px;
   z-index: 8;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px;
+  padding: 5px 9px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(7, 20, 34, 0.84);
-  color: #c1d8e1;
-  font-size: 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 17, 19, 0.94);
+  color: var(--text-2);
+  font-size: var(--font-xs);
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-  backdrop-filter: blur(10px);
+  line-height: 1.3;
   pointer-events: none;
   white-space: nowrap;
 }
@@ -1304,45 +1292,17 @@ onBeforeUnmount(() => {
   display: inline-block;
   height: 6px;
   flex: 0 0 auto;
-  border: 1px solid #abc8d5;
+  border: 1px solid #b4bac0;
   background: repeating-linear-gradient(
     90deg,
-    rgba(190, 224, 232, 0.86) 0,
-    rgba(190, 224, 232, 0.86) 25%,
+    rgba(220, 225, 229, 0.88) 0,
+    rgba(220, 225, 229, 0.88) 25%,
     transparent 25%,
     transparent 50%
   );
 }
 
 .scale-value {
-  color: #c1d8e1;
-}
-
-@media (max-height: 660px) {
-  .map-north {
-    top: 54px;
-    width: 36px;
-    height: 50px;
-  }
-
-  .map-tools {
-    top: 54px;
-  }
-
-  .map-coordinate {
-    bottom: 43px;
-  }
-}
-
-@media (max-width: 760px) {
-  .map-tools {
-    width: 144px;
-  }
-
-  .map-legend {
-    max-width: calc(100% - 178px);
-    gap: 5px 9px;
-    padding: 7px 9px;
-  }
+  color: var(--text-2);
 }
 </style>

@@ -9,7 +9,8 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/scene.test.ts",
-    "test:smoke": "node scripts/smoke.mjs"
+    "test:smoke": "node scripts/smoke.mjs",
+    "check:ui": "node scripts/ui-check/check-ui-text.mjs"
   },
   "dependencies": {
     "echarts": "^6.1.0",

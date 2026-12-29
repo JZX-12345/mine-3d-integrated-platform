@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import UiIcon from './components/UiIcon.vue'
 
 const props = defineProps<{
   data: any
@@ -19,10 +20,10 @@ type ViewKey = 'panorama' | 'ground' | 'underground'
 type FocusKind = 'targets' | 'view'
 
 const UP = new THREE.Vector3(0, 1, 0)
-const ROUTE_COLORS = ['#62e1dc', '#98b4ff', '#7bd8bd', '#f0c27e', '#b9a5ff', '#7ec8e8']
-const ACTIVE_COLOR = 0xffc66e
-const ACTIVE_CSS = '#ffc66e'
-const TEMP_NORMAL_CSS = '#8ae9d6'
+const ROUTE_COLORS = ['#62e1dc', '#88a7cf', '#7bd8bd', '#f0c27e', '#b9a5ff', '#7ec8e8']
+const ACTIVE_COLOR = 0x62e7d7
+const ACTIVE_CSS = '#62e7d7'
+const TEMP_NORMAL_CSS = '#70b7e7'
 const TEMP_HOT_CSS = '#ffb06b'
 const PANORAMA_DIR = new THREE.Vector3(0.64, 0.73, 0.21).normalize()
 const GROUND_DIR = new THREE.Vector3(0.78, 0.52, 1.3).normalize()
@@ -238,7 +239,6 @@ const canvasRef = ref<HTMLCanvasElement | null>(null)
 const compassNeedleRef = ref<HTMLElement | null>(null)
 const webglError = ref('')
 const isCompact = ref(false)
-const isNarrow = ref(false)
 const xrayMode = ref(false)
 const localPicked = ref('')
 const normalized = shallowRef<NormalizedData>(normalizeData(null))
@@ -475,12 +475,6 @@ const viewMode = computed<ViewKey>(() => {
   return 'panorama'
 })
 
-const viewTitle = computed(() => {
-  if (viewMode.value === 'ground') return '地面入口'
-  if (viewMode.value === 'underground') return '地下巷道'
-  return '全景总览'
-})
-
 const knownTargetIds = computed<Set<string>>(() => {
   const ids = new Set<string>(['portal'])
   const value = normalized.value
@@ -507,8 +501,6 @@ const counts = computed(() => ({
   abnormal: normalized.value.temps.filter((item) => item.abnormal).length,
 }))
 
-const epochText = computed(() => normalized.value.epoch || '未登记')
-
 function targetVisibleInMode(id: string, mode: ViewKey): boolean {
   if (id === 'portal') return mode !== 'underground'
   const value = normalized.value
@@ -521,30 +513,6 @@ function targetVisibleInMode(id: string, mode: ViewKey): boolean {
 const visibleTargetIds = computed(() =>
   effectiveTargets.value.filter((id) => targetVisibleInMode(id, viewMode.value)),
 )
-
-const selectionSummary = computed(() => {
-  const ids = visibleTargetIds.value
-  if (ids.length === 0) return ''
-  const value = normalized.value
-  const details = ids.map((id) => {
-    if (id === 'portal') return '地面拱门 · 矿井入口'
-    const route = value.routes.find((item) => item.id === id)
-    if (route) return `${route.id} ${route.name} · 水平长约 ${fmtMetric(route.planLength, 1)} 米`
-    const section = value.sections.find((item) => item.id === id)
-    if (section) {
-      return `${section.id} · 里程 ${fmtMetric(section.s, 1)} 米 · 净宽 ${fmtMetric(section.width, 1)} 米 · 净高 ${fmtMetric(section.height, 1)} 米`
-    }
-    const temp = value.temps.find((item) => item.id === id)
-    if (temp) {
-      const tempText = temp.temp === null ? '暂无温度' : `${fmtMetric(temp.temp, 1)}℃`
-      return `${temp.id} ${temp.name} · ${tempText} · ${temp.abnormal ? '异常' : '正常'}`
-    }
-    return id
-  })
-  if (details.length <= 2) return details.join('　｜　')
-  const preview = ids.slice(0, 6).join('、')
-  return `已定位 ${ids.length} 个目标：${preview}${ids.length > 6 ? ' 等' : ''}`
-})
 
 function isTarget(id: string): boolean {
   return effectiveTargets.value.includes(id)
@@ -989,7 +957,7 @@ function buildRoutes(
     const lampMat = new THREE.MeshStandardMaterial({
       color: 0xffefd0,
       emissive: 0xffbe68,
-      emissiveIntensity: 2.8,
+      emissiveIntensity: 1.5,
       roughness: 0.45,
       metalness: 0,
     })
@@ -997,7 +965,7 @@ function buildRoutes(
       map: glowTex,
       color: 0xffc77b,
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.45,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
@@ -1019,7 +987,7 @@ function buildRoutes(
       glow.scale.setScalar(1.75)
       group.add(glow)
       if (lampIndex % 3 === 0) {
-        const light = new THREE.PointLight(0xffc478, 15, 11, 1.8)
+        const light = new THREE.PointLight(0xffc478, 9, 11, 1.8)
         light.position.copy(lamp.position)
         light.position.y -= 0.28
         group.add(light)
@@ -1055,7 +1023,7 @@ function buildRoutes(
     const highlightMat = new THREE.MeshBasicMaterial({
       color: ACTIVE_COLOR,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.68,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
@@ -1191,7 +1159,7 @@ function buildSections(
     const glowMat = new THREE.LineBasicMaterial({
       color: ACTIVE_COLOR,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.52,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
@@ -1205,7 +1173,7 @@ function buildSections(
     const glowTubeMat = new THREE.MeshBasicMaterial({
       color: ACTIVE_COLOR,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.42,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
@@ -1243,7 +1211,7 @@ function buildSections(
     const fillMat = new THREE.MeshBasicMaterial({
       color: baseColor.clone(),
       transparent: true,
-      opacity: 0.045,
+      opacity: 0.035,
       depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
@@ -2041,7 +2009,7 @@ function buildPortal(parent: THREE.Group, spec: PortalSpec, glowTex: THREE.Textu
   const sconceMat = new THREE.MeshStandardMaterial({
     color: 0xffe7bd,
     emissive: 0xffb45e,
-    emissiveIntensity: 2.6,
+    emissiveIntensity: 1.4,
     roughness: 0.35,
     metalness: 0,
   })
@@ -2049,7 +2017,7 @@ function buildPortal(parent: THREE.Group, spec: PortalSpec, glowTex: THREE.Textu
     map: glowTex,
     color: 0xffc77c,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.4,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   })
@@ -2082,7 +2050,7 @@ function buildPortal(parent: THREE.Group, spec: PortalSpec, glowTex: THREE.Textu
   const highlightMat = new THREE.LineBasicMaterial({
     color: ACTIVE_COLOR,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.68,
     depthTest: false,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -2100,9 +2068,9 @@ function buildPortal(parent: THREE.Group, spec: PortalSpec, glowTex: THREE.Textu
   const haloBase = clamp(signW * 0.88, 2.2, 4.2)
   const haloMat = new THREE.SpriteMaterial({
     map: glowTex,
-    color: 0xffc66e,
+    color: ACTIVE_COLOR,
     transparent: true,
-    opacity: 0.5,
+    opacity: 0.34,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   })
@@ -2451,14 +2419,14 @@ function buildGround(
   const bollardLampMat = new THREE.MeshStandardMaterial({
     color: 0xffe5b5,
     emissive: 0xffb55f,
-    emissiveIntensity: 2.5,
+    emissiveIntensity: 1.4,
     roughness: 0.35,
   })
   const bollardGlowMat = new THREE.SpriteMaterial({
     map: glowTex,
     color: 0xffc174,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.4,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   })
@@ -3054,15 +3022,15 @@ function syncHighlights(): void {
 
   for (const route of routeRuntimes) {
     const on = active.has(route.id)
-    route.outerMat.opacity = on ? 0.7 : mode === 'panorama' ? 0.48 : 0.54
-    route.outerMat.emissiveIntensity = on ? 1.3 : mode === 'panorama' ? 0.82 : 0.52
-    route.innerMat.opacity = on ? 0.46 : mode === 'panorama' ? 0.3 : 0.34
-    route.ribMat.color.setHex(on ? 0xffd898 : 0x86aabe)
+    route.outerMat.opacity = on ? 0.62 : mode === 'panorama' ? 0.48 : 0.54
+    route.outerMat.emissiveIntensity = on ? 1.0 : mode === 'panorama' ? 0.82 : 0.52
+    route.innerMat.opacity = on ? 0.42 : mode === 'panorama' ? 0.3 : 0.34
+    route.ribMat.color.setHex(on ? 0xa6fff2 : 0x86aabe)
     route.ribMat.emissive.set(on ? ACTIVE_CSS : route.colorHex)
-    route.ribMat.emissiveIntensity = on ? 0.98 : 0.34
+    route.ribMat.emissiveIntensity = on ? 0.7 : 0.34
     route.floorMat.emissive.setHex(on ? ACTIVE_COLOR : 0x000000)
-    route.floorMat.emissiveIntensity = on ? 0.2 : 0
-    route.highlightMat.opacity = 0.86
+    route.floorMat.emissiveIntensity = on ? 0.14 : 0
+    route.highlightMat.opacity = 0.68
     route.highlightGroup.visible = on && showUnderground
   }
 
@@ -3070,15 +3038,15 @@ function syncHighlights(): void {
     const on = active.has(section.id)
     section.active = on
     section.lineMat.color.copy(on ? colorActive : section.baseColor)
-    section.lineMat.opacity = on ? 1 : 0.72
+    section.lineMat.opacity = on ? 1 : 0.66
     section.glowLine.visible = on
-    section.glowMat.opacity = 0.86
+    section.glowMat.opacity = 0.46
     section.glowTube.visible = on
-    section.glowTubeMat.opacity = 0.9
+    section.glowTubeMat.opacity = 0.38
     section.fillMat.color.copy(on ? colorActive : section.baseColor)
-    section.fillMat.opacity = on ? 0.2 : 0.045
+    section.fillMat.opacity = on ? 0.12 : 0.035
     section.haloMat.color.copy(on ? colorActive : section.baseColor)
-    section.haloMat.opacity = on ? 0.95 : 0.42
+    section.haloMat.opacity = on ? 0.58 : 0.32
     section.halo.scale.setScalar(section.haloBase)
   }
 
@@ -3086,7 +3054,7 @@ function syncHighlights(): void {
     const on = active.has(temp.id)
     temp.group.visible = mode !== 'underground' || on
     const baseColor = temp.abnormal ? colorHot : colorCool
-    const shownColor = on ? colorActive : baseColor
+    const shownColor = baseColor
     temp.active = on
     temp.coreMat.depthTest = !on
     temp.coreMat.depthWrite = !on
@@ -3097,24 +3065,24 @@ function syncHighlights(): void {
     temp.halo.renderOrder = on ? 14 : 9
     temp.coreMat.color.copy(shownColor)
     temp.coreMat.emissive.copy(shownColor)
-    temp.coreMat.emissiveIntensity = on ? 2.65 : temp.abnormal ? 1.65 : 0.9
+    temp.coreMat.emissiveIntensity = on ? 1.3 : temp.abnormal ? 1.0 : 0.65
     temp.wireMat.color.copy(shownColor)
-    temp.wireMat.opacity = on ? 0.95 : 0.46
+    temp.wireMat.opacity = on ? 0.86 : 0.38
     temp.haloMat.color.copy(shownColor)
-    temp.haloMat.opacity = on ? 0.98 : temp.abnormal ? 0.62 : 0.42
+    temp.haloMat.opacity = on ? 0.52 : temp.abnormal ? 0.32 : 0.24
     temp.halo.scale.setScalar(temp.haloBase)
   }
 
   if (portalRuntime) {
     const on = active.has('portal')
     portalRuntime.active = on
-    portalRuntime.facadeMat.emissive.setHex(on ? 0x5c3d16 : 0x000000)
-    portalRuntime.facadeMat.emissiveIntensity = on ? 0.6 : 0
-    portalRuntime.ringMat.emissive.setHex(on ? 0x5c3d16 : 0x000000)
-    portalRuntime.ringMat.emissiveIntensity = on ? 0.55 : 0
+    portalRuntime.facadeMat.emissive.setHex(on ? 0x174a45 : 0x000000)
+    portalRuntime.facadeMat.emissiveIntensity = on ? 0.35 : 0
+    portalRuntime.ringMat.emissive.setHex(on ? 0x174a45 : 0x000000)
+    portalRuntime.ringMat.emissiveIntensity = on ? 0.32 : 0
     portalRuntime.highlightGroup.visible = on && showGround
     portalRuntime.halo.scale.setScalar(portalRuntime.haloBase)
-    portalRuntime.haloMat.opacity = 0.5
+    portalRuntime.haloMat.opacity = 0.34
   }
   labelsDirty = true
 }
@@ -3123,29 +3091,6 @@ function animateDynamics(time: number): void {
   for (const temp of tempRuntimes) {
     temp.wire.rotation.y = time * (temp.abnormal ? 0.55 : 0.38) + temp.phase
     temp.wire.rotation.x = Math.sin(time * 0.45 + temp.phase) * 0.22
-    const pulse = temp.active
-      ? 1 + 0.16 * Math.sin(time * 3.4 + temp.phase)
-      : temp.abnormal
-        ? 1.045 + 0.045 * Math.sin(time * 2.1 + temp.phase)
-        : 1 + 0.03 * Math.sin(time * 1.6 + temp.phase)
-    temp.halo.scale.setScalar(temp.haloBase * pulse)
-  }
-  for (const section of sectionRuntimes) {
-    if (!section.active) continue
-    const wave = 0.5 + 0.5 * Math.sin(time * 3.8)
-    section.halo.scale.setScalar(section.haloBase * (1 + 0.07 * Math.sin(time * 3.8)))
-    section.glowMat.opacity = 0.62 + 0.3 * wave
-    section.glowTubeMat.opacity = 0.72 + 0.24 * wave
-    section.haloMat.opacity = 0.74 + 0.2 * wave
-  }
-  for (const route of routeRuntimes) {
-    if (!route.highlightGroup.visible) continue
-    route.highlightMat.opacity = 0.74 + 0.2 * (0.5 + 0.5 * Math.sin(time * 3.1))
-  }
-  if (portalRuntime && portalRuntime.highlightGroup.visible) {
-    const wave = 0.5 + 0.5 * Math.sin(time * 2.9)
-    portalRuntime.halo.scale.setScalar(portalRuntime.haloBase * (1 + 0.055 * Math.sin(time * 2.9)))
-    portalRuntime.haloMat.opacity = 0.4 + 0.24 * wave
   }
 }
 
@@ -3462,7 +3407,7 @@ function layoutLabels(): void {
 
   const placed: ScreenRect[] = []
   const maxVisible = isCompact.value ? 6 : 12
-  const insetTop = isCompact.value ? 50 : 54
+  const insetTop = 18
   const insetBottom = isCompact.value ? 60 : 48
   const projected = new THREE.Vector3()
   let shown = 0
@@ -3642,7 +3587,6 @@ function resizeRenderer(): void {
   stageSize.width = width
   stageSize.height = height
   isCompact.value = width < 760
-  isNarrow.value = width < 540
   const pixelRatio = Math.min(window.devicePixelRatio || 1, width < 640 ? 1.5 : 1.75)
   renderer.setPixelRatio(pixelRatio)
   renderer.setSize(width, height, false)
@@ -3823,7 +3767,7 @@ defineExpose({ resetView })
   <section
     ref="rootRef"
     class="mine-scene"
-    :class="{ 'is-compact': isCompact, 'is-narrow': isNarrow }"
+    :class="{ 'is-compact': isCompact }"
     aria-label="模拟矿井三维空间场景"
   >
     <canvas
@@ -3833,38 +3777,21 @@ defineExpose({ resetView })
       aria-label="模拟矿井三维示意模型：地面混凝土拱门、地块草木与地下拱形巷道。可拖动旋转、滚轮缩放，并点击断面、测温点、巷道或拱门选择对象。"
     ></canvas>
 
-    <div class="atmosphere" aria-hidden="true"></div>
-    <div class="frame-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-
-    <div v-if="!webglError" class="scene-meta" data-ui-block>
-      <div class="scene-meta__main">
-        <span class="meta-kicker">当前视图</span>
-        <strong>{{ viewTitle }}</strong>
-      </div>
-      <div class="scene-meta__tags">
-        <span class="meta-tag meta-tag--epoch"><i></i>期次 {{ epochText }}</span>
-        <span v-if="xrayMode" class="meta-tag meta-tag--xray">井下聚焦</span>
-        <span v-if="normalized.demo" class="meta-tag meta-tag--demo">示例数据</span>
-        <span class="meta-tag meta-tag--model">示意模型</span>
-        <span class="meta-tag meta-tag--coord">东北高 · 米制</span>
-      </div>
-    </div>
-
     <aside
       v-if="!webglError && normalized.hasData"
       class="legend-card"
       data-ui-block
       aria-label="场景图例"
     >
-      <div class="legend-head"><span>图例</span><i></i></div>
+      <div class="legend-head">图例</div>
       <ul class="legend-list">
         <li v-for="route in routeLegend" :key="route.id">
           <span class="legend-swatch legend-swatch--route" :style="{ color: route.color }"></span>
           <span>{{ route.id }} {{ route.name }}</span>
         </li>
-        <li><span class="legend-swatch legend-swatch--section"></span><span>断面标记</span></li>
-        <li><span class="legend-swatch legend-swatch--cool"></span><span>正常测温</span></li>
-        <li><span class="legend-swatch legend-swatch--hot"></span><span>异常测温</span></li>
+        <li><span class="legend-swatch legend-swatch--section"></span><span>已测断面</span></li>
+        <li><span class="legend-swatch legend-swatch--cool"></span><span>正常测温点</span></li>
+        <li><span class="legend-swatch legend-swatch--hot"></span><span>异常测温点</span></li>
       </ul>
       <div class="legend-stats">
         <span><b>{{ counts.routes }}</b> 巷道</span>
@@ -3874,28 +3801,6 @@ defineExpose({ resetView })
         <span><b>{{ counts.temps }}</b> 测温点</span>
       </div>
     </aside>
-
-    <Transition name="selection">
-      <div
-        v-if="selectionSummary && !webglError"
-        class="selection-toast"
-        data-ui-block
-        role="status"
-        aria-live="polite"
-      >
-        <svg class="selection-icon" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="4" fill="none" stroke="currentColor" stroke-width="1.5" />
-          <path
-            d="M10 2v4M10 14v4M2 10h4M14 10h4"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-          />
-        </svg>
-        <span class="selection-text">{{ selectionSummary }}</span>
-      </div>
-    </Transition>
 
     <div class="scene-tools" data-ui-block>
       <div class="compass" aria-hidden="true" title="指北针">
@@ -3908,23 +3813,7 @@ defineExpose({ resetView })
         </div>
       </div>
       <button type="button" class="reset-button" :disabled="Boolean(webglError)" @click="resetView">
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path
-            d="M4.4 7.7A6.3 6.3 0 1 1 4.2 12"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-          />
-          <path
-            d="M4.1 4v4h4"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
+        <UiIcon name="refresh" :size="15" />
         <span>复位视角</span>
       </button>
     </div>
@@ -3944,23 +3833,13 @@ defineExpose({ resetView })
     </button>
 
     <div v-if="webglError" class="webgl-error" role="alert" data-ui-block>
-      <div class="state-icon state-icon--warn" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <path d="M12 4l8.5 15h-17L12 4z" fill="none" stroke="currentColor" stroke-width="1.7" />
-          <path d="M12 9v4.8M12 16.7v.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-        </svg>
-      </div>
+      <span class="state-icon state-icon--warn" aria-hidden="true"><UiIcon name="warning" :size="22" /></span>
       <strong>三维视图未能启动</strong>
       <span>{{ webglError }}</span>
     </div>
 
     <div v-else-if="!normalized.hasData" class="empty-state" data-ui-block>
-      <div class="state-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <path d="M12 3.5L21 8l-9 4.5L3 8l9-4.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-          <path d="M3 12.2l9 4.5 9-4.5M3 16.4l9 4.5 9-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-        </svg>
-      </div>
+      <span class="state-icon" aria-hidden="true"><UiIcon name="cube" :size="22" /></span>
       <strong>暂无三维场景数据</strong>
       <span>等待巷道中线、断面与测温点数据接入</span>
     </div>
@@ -3976,7 +3855,7 @@ defineExpose({ resetView })
   min-height: 0;
   overflow: hidden;
   isolation: isolate;
-  color: #e7f3f7;
+  color: var(--text-1);
   font-family:
     "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC",
     sans-serif;
@@ -3984,10 +3863,7 @@ defineExpose({ resetView })
   text-align: left;
   user-select: none;
   -webkit-font-smoothing: antialiased;
-  background:
-    radial-gradient(ellipse 64% 60% at 61% 36%, rgba(39, 104, 132, 0.42) 0%, transparent 68%),
-    radial-gradient(ellipse 46% 62% at 17% 78%, rgba(22, 65, 94, 0.28) 0%, transparent 72%),
-    linear-gradient(166deg, #0a1e2f 0%, #071625 44%, #050f1a 100%);
+  background: #0b0d0f;
 }
 
 .mine-scene *,
@@ -4012,238 +3888,59 @@ defineExpose({ resetView })
   cursor: grabbing !important;
 }
 
-.atmosphere {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  overflow: hidden;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 52% 46%, transparent 44%, rgba(2, 8, 15, 0.46) 100%),
-    linear-gradient(180deg, rgba(4, 14, 24, 0.34) 0%, transparent 17%, transparent 81%, rgba(3, 10, 17, 0.48) 100%);
-}
-
-.atmosphere::before {
-  position: absolute;
-  inset: 0;
-  content: "";
-  opacity: 0.62;
-  background-image:
-    linear-gradient(rgba(129, 191, 215, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(129, 191, 215, 0.055) 1px, transparent 1px);
-  background-size: 58px 58px;
-  -webkit-mask-image: radial-gradient(ellipse 68% 72% at 54% 46%, rgba(0, 0, 0, 0.84) 0%, transparent 73%);
-  mask-image: radial-gradient(ellipse 68% 72% at 54% 46%, rgba(0, 0, 0, 0.84) 0%, transparent 73%);
-}
-
-.frame-corners {
-  position: absolute;
-  inset: 11px;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.frame-corners i {
-  position: absolute;
-  width: 17px;
-  height: 17px;
-  opacity: 0.7;
-  border-color: rgba(164, 216, 231, 0.27);
-  border-style: solid;
-  border-width: 0;
-}
-
-.frame-corners i:nth-child(1) {
-  top: 0;
-  left: 0;
-  border-top-width: 1px;
-  border-left-width: 1px;
-  border-top-left-radius: 4px;
-}
-
-.frame-corners i:nth-child(2) {
-  top: 0;
-  right: 0;
-  border-top-width: 1px;
-  border-right-width: 1px;
-  border-top-right-radius: 4px;
-}
-
-.frame-corners i:nth-child(3) {
-  right: 0;
-  bottom: 0;
-  border-right-width: 1px;
-  border-bottom-width: 1px;
-  border-bottom-right-radius: 4px;
-}
-
-.frame-corners i:nth-child(4) {
-  bottom: 0;
-  left: 0;
-  border-bottom-width: 1px;
-  border-left-width: 1px;
-  border-bottom-left-radius: 4px;
-}
-
-.scene-meta {
-  position: absolute;
-  top: 14px;
-  right: 16px;
-  z-index: 4;
-  display: flex;
-  max-width: min(360px, calc(100% - 26px));
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 7px;
-  pointer-events: none;
-}
-
-.scene-meta__main {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 7px 12px;
-  border: 1px solid rgba(137, 200, 219, 0.2);
-  border-radius: 10px;
-  background: linear-gradient(135deg, rgba(7, 24, 38, 0.88), rgba(7, 18, 30, 0.7));
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.17);
-  backdrop-filter: blur(12px);
-}
-
-.meta-kicker {
-  color: #84a7b6;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.13em;
-  white-space: nowrap;
-}
-
-.scene-meta__main strong {
-  color: #edf9fb;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.045em;
-  white-space: nowrap;
-}
-
-.scene-meta__tags {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 5px;
-}
-
-.meta-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border: 1px solid rgba(127, 182, 199, 0.15);
-  border-radius: 999px;
-  background: rgba(6, 19, 31, 0.66);
-  color: #9cbac7;
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 1.45;
-  letter-spacing: 0.025em;
-  white-space: nowrap;
-  backdrop-filter: blur(9px);
-}
-
-.meta-tag--epoch {
-  color: #bedfe7;
-}
-
-.meta-tag--epoch i {
-  display: block;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #69e2dc;
-  box-shadow: 0 0 7px rgba(104, 225, 218, 0.72);
-}
-
-.meta-tag--demo {
-  border-color: rgba(255, 195, 108, 0.28);
-  background: rgba(56, 38, 18, 0.48);
-  color: #ffd08c;
-}
-
-.meta-tag--model {
-  color: #a4c8d4;
-}
-
-.meta-tag--xray {
-  border-color: rgba(112, 229, 221, 0.3);
-  background: rgba(11, 54, 59, 0.48);
-  color: #a5f1e9;
-}
-
 .legend-card {
   position: absolute;
-  top: 63px;
+  top: 16px;
   left: 16px;
   z-index: 4;
-  width: 158px;
-  padding: 12px 12px 10px;
-  border: 1px solid rgba(130, 189, 210, 0.17);
-  border-radius: 13px;
-  background: linear-gradient(158deg, rgba(8, 26, 42, 0.84), rgba(5, 16, 27, 0.72));
-  box-shadow: 0 15px 38px rgba(0, 0, 0, 0.2);
-  color: #bdd7e1;
-  font-size: 11px;
+  width: 164px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(15, 17, 19, 0.94);
+  color: var(--text-2);
+  font-size: var(--font-xs);
   pointer-events: none;
-  backdrop-filter: blur(14px);
 }
 
 .legend-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 9px;
-  color: #e1f2f6;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.19em;
-}
-
-.legend-head i {
-  width: 35px;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(108, 218, 221, 0.5), transparent);
+  margin-bottom: 10px;
+  color: var(--text-3);
+  font-size: var(--font-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.4;
 }
 
 .legend-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
 .legend-list li {
   display: flex;
   align-items: center;
   gap: 8px;
-  line-height: 1.32;
+  line-height: 1.4;
   white-space: nowrap;
 }
 
 .legend-swatch {
   display: inline-block;
   flex: none;
-  width: 17px;
+  width: 16px;
   height: 8px;
-  border-radius: 3px;
+  border-radius: 2px;
 }
 
 .legend-swatch--route {
-  height: 4px;
-  border-radius: 3px;
+  height: 3px;
   background: currentColor;
-  box-shadow: 0 0 8px currentColor;
 }
 
 .legend-swatch--section {
-  width: 15px;
+  width: 14px;
   height: 10px;
   border: 1.5px solid #b7edf2;
   border-radius: 6px 6px 2px 2px;
@@ -4252,21 +3949,19 @@ defineExpose({ resetView })
 
 .legend-swatch--cool,
 .legend-swatch--hot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   margin-right: 4px;
   margin-left: 4px;
   border-radius: 50%;
 }
 
 .legend-swatch--cool {
-  background: #8ae9d6;
-  box-shadow: 0 0 7px rgba(138, 233, 214, 0.55);
+  background: #70b7e7;
 }
 
 .legend-swatch--hot {
   background: #ffb06b;
-  box-shadow: 0 0 8px rgba(255, 150, 86, 0.78);
 }
 
 .legend-stats {
@@ -4275,17 +3970,17 @@ defineExpose({ resetView })
   justify-content: space-between;
   gap: 4px;
   margin-top: 10px;
-  padding-top: 9px;
-  border-top: 1px solid rgba(128, 182, 200, 0.13);
-  color: #819eac;
-  font-size: 9.5px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: var(--font-xs);
   line-height: 1.4;
   white-space: nowrap;
 }
 
 .legend-stats b {
   margin-right: 1px;
-  color: #d9eef3;
+  color: var(--text-2);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -4293,64 +3988,13 @@ defineExpose({ resetView })
 .legend-stats i {
   width: 1px;
   height: 9px;
-  background: rgba(130, 183, 202, 0.18);
-}
-
-.selection-toast {
-  position: absolute;
-  bottom: 18px;
-  left: 50%;
-  z-index: 8;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(540px, calc(100% - 370px));
-  padding: 8px 14px 8px 10px;
-  border: 1px solid rgba(255, 199, 112, 0.45);
-  border-radius: 999px;
-  background: linear-gradient(90deg, rgba(39, 30, 17, 0.93), rgba(10, 23, 31, 0.91));
-  box-shadow:
-    0 10px 32px rgba(0, 0, 0, 0.36),
-    0 0 24px rgba(255, 177, 88, 0.1);
-  color: #fff2da;
-  font-size: 11.5px;
-  line-height: 1.45;
-  letter-spacing: 0.015em;
-  pointer-events: none;
-  transform: translateX(-50%);
-  backdrop-filter: blur(12px);
-}
-
-.selection-icon {
-  flex: none;
-  width: 17px;
-  height: 17px;
-  color: #ffca7a;
-}
-
-.selection-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.selection-enter-active,
-.selection-leave-active {
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
-}
-
-.selection-enter-from,
-.selection-leave-to {
-  opacity: 0;
-  transform: translateX(-50%) translateY(8px);
+  background: var(--line);
 }
 
 .scene-tools {
   position: absolute;
   right: 16px;
-  bottom: 15px;
+  bottom: 16px;
   z-index: 5;
   display: flex;
   align-items: center;
@@ -4360,43 +4004,17 @@ defineExpose({ resetView })
 
 .compass {
   position: relative;
-  width: 46px;
-  height: 46px;
+  width: 50px;
+  height: 50px;
   flex: none;
-  border: 1px solid rgba(142, 202, 220, 0.24);
+  border: 1px solid var(--line);
   border-radius: 50%;
-  background: radial-gradient(circle at center, rgba(18, 44, 62, 0.93), rgba(5, 16, 27, 0.89));
-  box-shadow:
-    inset 0 0 0 4px rgba(12, 33, 49, 0.62),
-    0 8px 22px rgba(0, 0, 0, 0.26);
-  backdrop-filter: blur(12px);
-}
-
-.compass::before {
-  position: absolute;
-  inset: 7px;
-  border: 1px dashed rgba(133, 196, 214, 0.17);
-  border-radius: 50%;
-  content: "";
-}
-
-.compass::after {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 2;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: #e4f7fb;
-  box-shadow: 0 0 5px rgba(159, 230, 243, 0.7);
-  content: "";
-  transform: translate(-50%, -50%);
+  background: rgba(15, 17, 19, 0.94);
 }
 
 .compass-needle {
   position: absolute;
-  inset: 3px;
+  inset: 5px;
   transform-origin: 50% 50%;
   will-change: transform;
 }
@@ -4409,60 +4027,52 @@ defineExpose({ resetView })
 }
 
 .compass-tip {
-  fill: #ffca7a;
+  fill: var(--text-2);
 }
 
 .compass-tail {
-  fill: #65d8d9;
+  fill: var(--text-3);
   opacity: 0.6;
 }
 
 .compass-needle span {
   position: absolute;
-  top: 1px;
+  top: 0;
   left: 50%;
-  color: #ffd494;
-  font-size: 8px;
+  color: var(--text-2);
+  font-size: var(--font-xs);
   font-weight: 600;
   line-height: 1;
-  letter-spacing: 0;
   pointer-events: none;
   transform: translateX(-50%);
 }
 
 .reset-button {
   display: inline-flex;
-  height: 34px;
+  height: 36px;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 11px;
-  border: 1px solid rgba(129, 188, 207, 0.2);
-  border-radius: 10px;
-  background: rgba(7, 22, 36, 0.8);
-  color: #bcd8e2;
-  font-size: 11px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(15, 17, 19, 0.94);
+  color: var(--text-2);
+  font-size: var(--font-sm);
   font-weight: 500;
-  letter-spacing: 0.035em;
+  letter-spacing: 0;
   white-space: nowrap;
   cursor: pointer;
-  backdrop-filter: blur(12px);
   transition:
-    border-color 0.18s ease,
-    background 0.18s ease,
-    color 0.18s ease;
-}
-
-.reset-button svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
+    border-color 0.16s ease,
+    background 0.16s ease,
+    color 0.16s ease;
 }
 
 .reset-button:hover {
-  border-color: rgba(125, 229, 224, 0.46);
-  background: rgba(12, 38, 52, 0.92);
-  color: #ebfcfe;
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--text-1);
 }
 
 .reset-button:disabled {
@@ -4478,27 +4088,24 @@ defineExpose({ resetView })
   display: none;
   max-width: 240px;
   align-items: center;
-  padding: 5px 9px 5px 10px;
-  border: 1px solid rgba(133, 202, 220, 0.28);
-  border-radius: 8px;
-  background: linear-gradient(180deg, rgba(8, 25, 40, 0.93), rgba(5, 17, 29, 0.89));
-  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.3);
-  color: #dceff5;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(15, 17, 19, 0.94);
+  color: var(--text-1);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: var(--font-xs);
   font-weight: 500;
-  line-height: 1.35;
-  letter-spacing: 0.02em;
+  line-height: 1.4;
+  letter-spacing: 0;
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
-  backdrop-filter: blur(9px);
   transition:
     border-color 0.16s ease,
     background 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
+    color 0.16s ease;
 }
 
 .mine-label::before {
@@ -4509,7 +4116,6 @@ defineExpose({ resetView })
   margin-right: 7px;
   border-radius: 50%;
   background: var(--tone, #87e9ee);
-  box-shadow: 0 0 8px var(--tone, #87e9ee);
   content: "";
 }
 
@@ -4519,8 +4125,8 @@ defineExpose({ resetView })
   left: var(--stem-x, 50%);
   width: 1px;
   height: 9px;
-  background: linear-gradient(to bottom, var(--tone, #87e9ee), transparent);
-  opacity: 0.72;
+  background: var(--tone, #87e9ee);
+  opacity: 0.45;
   content: "";
   pointer-events: none;
 }
@@ -4528,36 +4134,30 @@ defineExpose({ resetView })
 .mine-label[data-placement="below"]::after {
   top: -9px;
   bottom: auto;
-  background: linear-gradient(to top, var(--tone, #87e9ee), transparent);
 }
 
 .mine-label:hover {
   z-index: 8;
-  border-color: rgba(173, 229, 238, 0.62);
-  background: rgba(14, 37, 52, 0.96);
-  color: #ffffff;
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+  color: #fff;
 }
 
 .mine-label.is-active {
   z-index: 7;
-  border-color: rgba(255, 201, 119, 0.8);
-  background: linear-gradient(180deg, rgba(48, 36, 18, 0.96), rgba(18, 22, 26, 0.93));
-  box-shadow:
-    0 0 0 1px rgba(255, 201, 119, 0.12),
-    0 6px 20px rgba(0, 0, 0, 0.42),
-    0 0 22px rgba(255, 183, 92, 0.16);
-  color: #fff8ea;
+  border-color: rgba(98, 231, 215, 0.72);
+  background: #11211f;
+  color: #f2fffc;
   font-weight: 600;
 }
 
 .mine-label.is-active::before {
-  background: #ffca78;
-  box-shadow: 0 0 10px #ffc46c;
+  background: var(--accent);
 }
 
 .mine-label:focus-visible {
   z-index: 9;
-  outline: 2px solid #ffe0a8;
+  outline: 2px solid var(--accent-strong);
   outline-offset: 2px;
 }
 
@@ -4579,29 +4179,27 @@ defineExpose({ resetView })
   align-items: center;
   gap: 8px;
   padding: 22px 24px;
-  border: 1px solid rgba(131, 188, 206, 0.18);
-  border-radius: 16px;
-  background: rgba(7, 22, 35, 0.84);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
-  color: #b8d3de;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: rgba(18, 21, 23, 0.95);
+  color: var(--text-2);
   text-align: center;
   pointer-events: none;
   transform: translate(-50%, -50%);
-  backdrop-filter: blur(14px);
 }
 
 .webgl-error strong,
 .empty-state strong {
-  color: #ecf7fa;
-  font-size: 14px;
+  color: var(--text-1);
+  font-size: var(--font-md);
   font-weight: 600;
-  letter-spacing: 0.035em;
+  letter-spacing: 0;
 }
 
 .webgl-error > span:last-child,
 .empty-state > span:last-child {
-  color: #8eabb9;
-  font-size: 11.5px;
+  color: var(--text-3);
+  font-size: var(--font-sm);
   line-height: 1.65;
 }
 
@@ -4610,53 +4208,30 @@ defineExpose({ resetView })
   width: 44px;
   height: 44px;
   margin-bottom: 2px;
-  border: 1px solid rgba(101, 224, 221, 0.2);
-  border-radius: 13px;
-  background: rgba(91, 216, 215, 0.08);
-  color: #7be3df;
   place-items: center;
-}
-
-.state-icon svg {
-  width: 22px;
-  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--text-2);
 }
 
 .state-icon--warn {
-  border-color: rgba(255, 187, 107, 0.23);
-  background: rgba(255, 187, 107, 0.09);
-  color: #ffc47c;
+  border-color: rgba(255, 189, 105, 0.24);
+  background: var(--amber-soft);
+  color: var(--amber);
 }
 
 .is-compact .legend-card {
   display: none;
 }
 
-.is-compact .scene-meta {
-  top: 10px;
-  right: 10px;
-  max-width: calc(100% - 20px);
-}
-
-.is-compact .meta-tag--coord,
-.is-compact .meta-tag--model {
-  display: none;
-}
-
-.is-compact .selection-toast {
-  bottom: 62px;
-  max-width: calc(100% - 24px);
-  padding: 7px 12px 7px 9px;
-  font-size: 11px;
-}
-
 .is-compact .scene-tools {
-  right: 10px;
-  bottom: 10px;
+  right: 12px;
+  bottom: 12px;
 }
 
 .is-compact .reset-button {
-  width: 34px;
+  width: 36px;
   padding: 0;
 }
 
@@ -4664,26 +4239,10 @@ defineExpose({ resetView })
   display: none;
 }
 
-.is-narrow .scene-meta__main {
-  gap: 6px;
-  padding: 6px 10px;
-}
-
-.is-narrow .meta-kicker {
-  display: none;
-}
-
-.is-narrow .selection-toast {
-  bottom: 58px;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .selection-enter-active,
-  .selection-leave-active,
   .mine-label,
   .reset-button {
     transition: none;
   }
 }
-
 </style>

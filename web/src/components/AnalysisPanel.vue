@@ -8,13 +8,10 @@ import type { EChartsOption } from 'echarts'
 import {
   buildProfile,
   formatNumber,
-  formatSigned,
-  horizontalLength,
   isFiniteNumber,
   isPoint3,
   niceStep,
   projectPointToRoute,
-  verticalDelta,
   type MineRoute,
   type MineSection,
   type SceneData,
@@ -46,6 +43,8 @@ interface SectionChartDatum {
   label: {
     color: string
     backgroundColor: string
+    borderColor?: string
+    borderWidth?: number
   }
 }
 
@@ -86,17 +85,6 @@ const quickSections = computed(() => props.data.sections.slice(0, 5))
 const hasChart = computed(() => {
   if (activeTab.value === 'profile') return profile.value.length > 0
   return Boolean(selectedSection.value)
-})
-
-const summaryText = computed(() => {
-  if (activeTab.value === 'section') {
-    const section = selectedSection.value
-    if (!section) return '未选择断面'
-    return `${section.id} · 净宽 ${formatNumber(section.width, 2)} 米 · 净高 ${formatNumber(section.height, 2)} 米 · 里程 ${formatNumber(section.s, 1)} 米`
-  }
-  const route = activeRouteData.value
-  if (!route) return '暂无路线'
-  return `${route.name} ${route.id} · 水平 ${formatNumber(horizontalLength(route), 1)} 米 · 高差 ${formatSigned(verticalDelta(route), 1)} 米`
 })
 
 const chartAriaLabel = computed(() => {
@@ -145,13 +133,15 @@ function buildProfileOption(): EChartsOption {
         width: section.width,
         height: section.height,
         itemStyle: {
-          color: isSelected ? '#68f3dc' : isTarget ? '#ffd078' : '#b4dce4',
-          borderColor: isSelected ? '#effffb' : isTarget ? '#fff3d6' : '#0a1b2c',
+          color: isSelected ? '#68f3dc' : isTarget ? '#f3f4f5' : '#b4dce4',
+          borderColor: isSelected ? '#effffb' : isTarget ? '#ffffff' : '#141719',
           borderWidth: 1.6,
         },
         label: {
-          color: isSelected ? '#062c29' : isTarget ? '#3d2908' : '#b2ced9',
-          backgroundColor: isSelected ? '#67f1da' : isTarget ? '#ffd078' : 'rgba(8, 25, 40, 0.88)',
+          color: isSelected ? '#062c29' : isTarget ? '#f3f4f5' : '#c6cbd0',
+          backgroundColor: isSelected ? '#67f1da' : isTarget ? 'rgba(15, 17, 19, 0.94)' : 'rgba(15, 17, 19, 0.9)',
+          borderColor: isTarget ? 'rgba(255, 255, 255, 0.6)' : 'transparent',
+          borderWidth: 1,
         },
       }
     })
@@ -169,16 +159,16 @@ function buildProfileOption(): EChartsOption {
       trigger: 'axis',
       confine: true,
       renderMode: 'richText',
-      backgroundColor: 'rgba(7, 20, 34, 0.96)',
-      borderColor: 'rgba(122, 180, 201, 0.28)',
+      backgroundColor: '#141719',
+      borderColor: 'rgba(255, 255, 255, 0.14)',
       borderWidth: 1,
       padding: [9, 11],
-      textStyle: { color: '#d9eaf0', fontSize: 12, lineHeight: 19 },
-      extraCssText: 'border-radius:9px;box-shadow:0 10px 28px rgba(0,6,15,.32);',
+      textStyle: { color: '#e6e9ec', fontSize: 12, lineHeight: 19 },
+      extraCssText: 'border-radius:8px;box-shadow:none;',
       axisPointer: {
         type: 'line',
         snap: true,
-        lineStyle: { color: 'rgba(126, 190, 207, 0.32)', width: 1, type: 'dashed' },
+        lineStyle: { color: 'rgba(255, 255, 255, 0.22)', width: 1, type: 'dashed' },
       },
       formatter: (raw: unknown) => {
         const items = (Array.isArray(raw) ? raw : [raw]) as TooltipItem[]
@@ -207,12 +197,12 @@ function buildProfileOption(): EChartsOption {
       splitNumber: 4,
       name: '水平里程（米）',
       nameLocation: 'middle',
-      nameGap: 27,
-      nameTextStyle: { color: '#7896a7', fontSize: 10.5 },
-      axisLine: { lineStyle: { color: 'rgba(132, 178, 196, 0.28)' } },
+      nameGap: 29,
+      nameTextStyle: { color: '#858c94', fontSize: 12 },
+      axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.16)' } },
       axisTick: { show: false },
-      axisLabel: { color: '#7f9dad', fontSize: 10.5, margin: 9 },
-      splitLine: { show: true, lineStyle: { color: 'rgba(125, 171, 191, 0.075)', type: 'dashed' } },
+      axisLabel: { color: '#858c94', fontSize: 12, margin: 9 },
+      splitLine: { show: true, lineStyle: { color: 'rgba(255, 255, 255, 0.07)', type: 'dashed' } },
     },
     yAxis: {
       type: 'value',
@@ -223,11 +213,11 @@ function buildProfileOption(): EChartsOption {
       nameLocation: 'middle',
       nameGap: 42,
       nameRotate: 90,
-      nameTextStyle: { color: '#7896a7', fontSize: 10.5 },
+      nameTextStyle: { color: '#858c94', fontSize: 12 },
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#7f9dad', fontSize: 10.5, margin: 9 },
-      splitLine: { show: true, lineStyle: { color: 'rgba(125, 171, 191, 0.075)', type: 'dashed' } },
+      axisLabel: { color: '#858c94', fontSize: 12, margin: 9 },
+      splitLine: { show: true, lineStyle: { color: 'rgba(255, 255, 255, 0.07)', type: 'dashed' } },
     },
     series: [
       {
@@ -248,18 +238,7 @@ function buildProfileOption(): EChartsOption {
           symbol: ['none', 'none'],
           animation: false,
           lineStyle: { color: 'rgba(103, 241, 218, 0.45)', width: 1, type: 'dashed' },
-          label: {
-            show: true,
-            position: 'insideEndTop',
-            distance: 5,
-            color: '#a5f8eb',
-            fontSize: 10,
-            backgroundColor: 'rgba(8, 33, 44, 0.92)',
-            padding: [3, 5],
-            formatter: selected
-              ? `${selected.id} · 里程 ${formatNumber(selected.s, 1)} 米`
-              : '',
-          },
+          label: { show: false },
           data: selectedX !== null ? [{ xAxis: selectedX }] : [],
         },
       },
@@ -278,7 +257,7 @@ function buildProfileOption(): EChartsOption {
           distance: 6,
           formatter: '{b}',
           fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: 600,
           padding: [2, 4],
           borderRadius: 4,
@@ -329,17 +308,17 @@ function buildSectionOption(): EChartsOption {
       trigger: 'axis',
       confine: true,
       renderMode: 'richText',
-      backgroundColor: 'rgba(7, 20, 34, 0.96)',
-      borderColor: 'rgba(122, 180, 201, 0.28)',
+      backgroundColor: '#141719',
+      borderColor: 'rgba(255, 255, 255, 0.14)',
       borderWidth: 1,
       padding: [9, 11],
-      textStyle: { color: '#d9eaf0', fontSize: 12, lineHeight: 19 },
-      extraCssText: 'border-radius:9px;box-shadow:0 10px 28px rgba(0,6,15,.32);',
+      textStyle: { color: '#e6e9ec', fontSize: 12, lineHeight: 19 },
+      extraCssText: 'border-radius:8px;box-shadow:none;',
       axisPointer: {
         type: 'cross',
-        lineStyle: { color: 'rgba(126, 190, 207, 0.28)', width: 1, type: 'dashed' },
-        crossStyle: { color: 'rgba(126, 190, 207, 0.28)', width: 1 },
-        label: { backgroundColor: '#153a4c', color: '#d8eef3', fontSize: 10 },
+        lineStyle: { color: 'rgba(255, 255, 255, 0.22)', width: 1, type: 'dashed' },
+        crossStyle: { color: 'rgba(255, 255, 255, 0.22)', width: 1 },
+        label: { backgroundColor: '#2a2d30', color: '#e6e9ec', fontSize: 12 },
       },
       formatter: (raw: unknown) => {
         const items = (Array.isArray(raw) ? raw : [raw]) as TooltipItem[]
@@ -359,12 +338,12 @@ function buildSectionOption(): EChartsOption {
       splitNumber: 4,
       name: '横向偏移（米）',
       nameLocation: 'middle',
-      nameGap: 24,
-      nameTextStyle: { color: '#7896a7', fontSize: 10.5 },
-      axisLine: { lineStyle: { color: 'rgba(132, 178, 196, 0.28)' } },
+      nameGap: 27,
+      nameTextStyle: { color: '#858c94', fontSize: 12 },
+      axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.16)' } },
       axisTick: { show: false },
-      axisLabel: { color: '#7f9dad', fontSize: 10.5, margin: 8, formatter: (value: number) => Number(value).toFixed(1) },
-      splitLine: { show: true, lineStyle: { color: 'rgba(125, 171, 191, 0.075)', type: 'dashed' } },
+      axisLabel: { color: '#858c94', fontSize: 12, margin: 8, formatter: (value: number) => Number(value).toFixed(1) },
+      splitLine: { show: true, lineStyle: { color: 'rgba(255, 255, 255, 0.07)', type: 'dashed' } },
     },
     yAxis: {
       type: 'value',
@@ -375,11 +354,11 @@ function buildSectionOption(): EChartsOption {
       nameLocation: 'middle',
       nameGap: 42,
       nameRotate: 90,
-      nameTextStyle: { color: '#7896a7', fontSize: 10.5 },
+      nameTextStyle: { color: '#858c94', fontSize: 12 },
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#7f9dad', fontSize: 10.5, margin: 9, formatter: (value: number) => Number(value).toFixed(1) },
-      splitLine: { show: true, lineStyle: { color: 'rgba(125, 171, 191, 0.075)', type: 'dashed' } },
+      axisLabel: { color: '#858c94', fontSize: 12, margin: 9, formatter: (value: number) => Number(value).toFixed(1) },
+      splitLine: { show: true, lineStyle: { color: 'rgba(255, 255, 255, 0.07)', type: 'dashed' } },
     },
     series: [
       {
@@ -491,11 +470,7 @@ onBeforeUnmount(() => {
   >
     <header class="panel-head">
       <div class="panel-heading">
-        <span class="heading-icon"><UiIcon name="cube" :size="16" /></span>
-        <div class="heading-copy">
-          <strong>剖面分析</strong>
-          <span>与选中对象联动</span>
-        </div>
+        <strong>剖面分析</strong>
       </div>
 
       <div v-show="!collapsed" class="panel-tabs" role="tablist" aria-label="剖面类型">
@@ -521,7 +496,9 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <div v-show="!collapsed" class="panel-summary" :title="summaryText">{{ summaryText }}</div>
+      <span v-show="!collapsed && hasChart && activeTab === 'profile'" class="panel-hint">
+        点击断面编号定位
+      </span>
 
       <button
         type="button"
@@ -547,11 +524,8 @@ onBeforeUnmount(() => {
 
       <div v-if="!hasChart" class="chart-empty">
         <template v-if="activeTab === 'profile'">
-          <span class="empty-line" aria-hidden="true"></span>
-          <div>
-            <p>当前路线暂无中线点，无法绘制纵剖面</p>
-            <span>可在二维平面图中选择其他巷道</span>
-          </div>
+          <p>当前路线暂无中线点，无法绘制纵剖面</p>
+          <span>可在二维平面图中选择其他巷道</span>
         </template>
         <template v-else>
           <div class="empty-section-copy">
@@ -573,10 +547,6 @@ onBeforeUnmount(() => {
         </template>
       </div>
 
-      <div v-if="hasChart" class="chart-note" aria-hidden="true">
-        <template v-if="activeTab === 'profile'">点击断面编号可联动定位</template>
-        <template v-else>按净宽、净高绘制的示意轮廓</template>
-      </div>
     </div>
   </section>
 </template>
@@ -590,11 +560,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background:
-    linear-gradient(135deg, rgba(17, 42, 61, 0.3), transparent 46%),
-    rgba(9, 24, 40, 0.9);
-  box-shadow: 0 12px 36px rgba(0, 6, 15, 0.16);
-  transition: height 0.24s ease;
+  background: var(--surface);
+  transition: height 0.16s ease;
 }
 
 .analysis-panel.is-collapsed {
@@ -614,9 +581,9 @@ onBeforeUnmount(() => {
   height: 45px;
   flex: 0 0 45px;
   align-items: center;
-  gap: 12px;
-  padding: 0 10px 0 14px;
-  border-bottom: 1px solid rgba(132, 179, 201, 0.11);
+  gap: 18px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--line);
 }
 
 .is-collapsed .panel-head {
@@ -628,58 +595,32 @@ onBeforeUnmount(() => {
   min-width: 0;
   flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
 }
 
-.heading-icon {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  color: var(--accent);
-  border: 1px solid rgba(62, 224, 197, 0.17);
-  border-radius: 8px;
-  background: rgba(62, 224, 197, 0.07);
-}
-
-.heading-copy {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  white-space: nowrap;
-}
-
-.heading-copy strong {
+.panel-heading strong {
   color: var(--text-1);
-  font-size: 13px;
+  font-size: var(--font-md);
   font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.heading-copy span {
-  color: var(--text-3);
-  font-size: 10.5px;
+  letter-spacing: 0;
+  line-height: 1.4;
 }
 
 .panel-tabs {
   display: inline-flex;
+  align-self: stretch;
   flex: 0 0 auto;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid rgba(131, 177, 197, 0.12);
-  border-radius: 8px;
-  background: rgba(5, 17, 29, 0.46);
+  align-items: center;
+  gap: 18px;
 }
 
 .panel-tabs button {
-  padding: 4px 10px;
-  border-radius: 6px;
+  position: relative;
+  padding: 0 2px;
+  border-radius: 0;
   color: var(--text-3);
-  font-size: 11.5px;
-  line-height: 1.35;
-  transition:
-    color 0.16s ease,
-    background 0.16s ease;
+  font-size: var(--font-sm);
+  line-height: 1.4;
+  transition: color 0.16s ease;
 }
 
 .panel-tabs button:hover {
@@ -687,18 +628,26 @@ onBeforeUnmount(() => {
 }
 
 .panel-tabs button.is-active {
-  background: rgba(53, 113, 135, 0.3);
-  color: #d9fff8;
-  box-shadow: inset 0 0 0 1px rgba(102, 224, 207, 0.16);
+  color: var(--text-1);
 }
 
-.panel-summary {
+.panel-tabs button.is-active::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--accent);
+  content: "";
+}
+
+.panel-hint {
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
+  font-size: var(--font-xs);
+  line-height: 1.4;
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -709,17 +658,15 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
-  padding: 6px 8px;
-  border-radius: 7px;
-  color: var(--text-2);
-  font-size: 11.5px;
-  transition:
-    color 0.16s ease,
-    background 0.16s ease;
+  margin-left: auto;
+  padding: 6px 4px;
+  color: var(--text-3);
+  font-size: var(--font-xs);
+  line-height: 1.4;
+  transition: color 0.16s ease;
 }
 
 .collapse-button:hover {
-  background: rgba(67, 127, 151, 0.15);
   color: var(--text-1);
 }
 
@@ -746,33 +693,23 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 4px;
   padding: 12px 18px;
   color: var(--text-2);
-  font-size: 12.5px;
+  text-align: center;
 }
 
 .chart-empty p {
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--font-sm);
 }
 
-.chart-empty span:not(.empty-line) {
+.chart-empty span {
   color: var(--text-3);
-  font-size: 11px;
-}
-
-.empty-line {
-  display: inline-block;
-  width: 52px;
-  height: 26px;
-  flex: 0 0 auto;
-  border-bottom: 1.5px solid rgba(96, 205, 192, 0.5);
-  border-radius: 0 0 50% 0;
-  transform: skewY(-14deg);
-  opacity: 0.8;
+  font-size: var(--font-xs);
 }
 
 .empty-section-copy {
@@ -786,17 +723,18 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
+  margin-top: 6px;
 }
 
 .quick-sections button {
-  padding: 5px 9px;
-  border: 1px solid rgba(113, 184, 198, 0.24);
-  border-radius: 7px;
-  background: rgba(21, 53, 73, 0.5);
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--font-xs);
   font-weight: 600;
   letter-spacing: 0.02em;
+  line-height: 1.4;
   transition:
     color 0.16s ease,
     border-color 0.16s ease,
@@ -804,36 +742,8 @@ onBeforeUnmount(() => {
 }
 
 .quick-sections button:hover {
-  border-color: rgba(62, 224, 197, 0.42);
-  background: rgba(62, 224, 197, 0.1);
-  color: var(--accent-strong);
-}
-
-.chart-note {
-  position: absolute;
-  top: 9px;
-  right: 15px;
-  z-index: 2;
-  padding: 3px 7px;
-  border: 1px solid rgba(131, 177, 197, 0.11);
-  border-radius: 6px;
-  background: rgba(8, 22, 37, 0.75);
-  color: var(--text-3);
-  font-size: 10px;
-  line-height: 1.35;
-  pointer-events: none;
-}
-
-@media (max-width: 1220px) {
-  .heading-copy span,
-  .panel-summary {
-    display: none;
-  }
-}
-
-@media (max-width: 900px) {
-  .panel-head {
-    gap: 8px;
-  }
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text-1);
 }
 </style>

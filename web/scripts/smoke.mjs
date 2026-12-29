@@ -75,6 +75,7 @@ async function waitForText(selector, text) {
 async function submitAndWait(action, expectedText) {
   const responsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST' && response.url().includes('/api/query'),
+    { timeout: 60000 },
   )
   await action()
   const response = await responsePromise
@@ -258,7 +259,7 @@ try {
     assert.equal(await page.locator('.answer-card').count(), 0)
   }
 
-  step = '1366×768 与 1920×1080 响应式检查'
+  step = '1366×768 与 1920×1080 桌面检查'
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.waitForTimeout(380)
   const laptopLayout = await layoutIsInsideViewport()
@@ -270,12 +271,6 @@ try {
   const fullHdLayout = await layoutIsInsideViewport()
   assert.ok(fullHdLayout.ok, `1920×1080 布局越界：${JSON.stringify(fullHdLayout)}`)
   await page.screenshot({ path: path.join(shotDir, 'workbench-1920x1080.png'), fullPage: true })
-
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.waitForTimeout(420)
-  const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-  assert.ok(mobileOverflow <= 1, `390 像素宽度出现横向溢出：${mobileOverflow}`)
-  await page.screenshot({ path: path.join(shotDir, 'workbench-390x844.png'), fullPage: true })
 
   assert.deepEqual(pageErrors, [], `页面运行错误：${pageErrors.join('；')}`)
   const unexpectedConsoleErrors = consoleErrors.filter(

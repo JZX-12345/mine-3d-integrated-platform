@@ -6,18 +6,18 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  --bg-0: #06111e;
-  --bg-1: #091727;
-  --bg-2: #0c1b2d;
-  --surface: rgba(13, 30, 48, 0.92);
-  --surface-solid: #0d1e31;
-  --surface-raised: #11283c;
-  --surface-soft: rgba(21, 48, 68, 0.46);
-  --line: rgba(132, 179, 201, 0.15);
-  --line-strong: rgba(134, 191, 211, 0.25);
-  --text-1: #edf7f9;
-  --text-2: #b6ced9;
-  --text-3: #7f9cab;
+  --bg-0: #0c0e10;
+  --bg-1: #111315;
+  --bg-2: #16191c;
+  --surface: #121517;
+  --surface-solid: #121517;
+  --surface-raised: #1a1d20;
+  --surface-soft: rgba(255, 255, 255, 0.045);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.17);
+  --text-1: #f3f4f5;
+  --text-2: #b9bec4;
+  --text-3: #858c94;
   --accent: #3ee0c5;
   --accent-strong: #65f2da;
   --accent-ink: #052a27;
@@ -30,7 +30,10 @@
   --radius-sm: 8px;
   --radius-md: 11px;
   --radius-lg: 15px;
-  --shadow-panel: 0 18px 56px rgba(0, 6, 15, 0.26);
+  --font-xs: 12px;
+  --font-sm: 14px;
+  --font-md: 16px;
+  --font-lg: 20px;
 }
 
 *,
@@ -51,12 +54,9 @@ body,
 body {
   min-height: 100dvh;
   overflow: hidden;
-  background:
-    radial-gradient(1100px 700px at 22% -12%, rgba(26, 86, 111, 0.26), transparent 62%),
-    radial-gradient(900px 680px at 100% 105%, rgba(15, 69, 88, 0.22), transparent 60%),
-    var(--bg-0);
+  background: var(--bg-0);
   color: var(--text-1);
-  font-size: 14px;
+  font-size: var(--font-sm);
   line-height: 1.55;
 }
 
@@ -115,12 +115,12 @@ ol {
 
 input::placeholder,
 textarea::placeholder {
-  color: #6d8999;
+  color: #737a82;
   opacity: 1;
 }
 
 .scroll-slim {
-  scrollbar-color: rgba(124, 168, 188, 0.32) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
   scrollbar-width: thin;
 }
 
@@ -136,12 +136,12 @@ textarea::placeholder {
 .scroll-slim::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 999px;
-  background: rgba(124, 168, 188, 0.3);
+  background: rgba(255, 255, 255, 0.18);
   background-clip: padding-box;
 }
 
 .scroll-slim::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 187, 207, 0.5);
+  background: rgba(255, 255, 255, 0.28);
   background-clip: padding-box;
 }
 
@@ -160,16 +160,6 @@ textarea::placeholder {
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes soft-pulse {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
   }
 }
 
