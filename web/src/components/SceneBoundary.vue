@@ -26,7 +26,7 @@ function retry() {
     <div v-else class="boundary-error" role="alert">
       <UiIcon name="cube" :size="24" class="error-icon" />
       <strong>三维视图未能正常显示</strong>
-      <p>可以重新加载三维视图，或切换到二维平面图继续查看。</p>
+      <p>请重新加载三维视图。</p>
       <button type="button" @click="retry">
         <UiIcon name="refresh" :size="15" />
         重新加载三维视图

@@ -3,9 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import UiIcon from './components/UiIcon.vue'
-
+import { toWorld, type Position, type Observation } from './topics'
 const props = defineProps<{
-  data: any
+  points: Observation[]
   targets: string[]
   view: string
 }>()
@@ -14,7 +14,6 @@ const emit = defineEmits<{
   (event: 'select', id: string): void
 }>()
 
-type Vec3Tuple = [number, number, number]
 type PointXZ = [number, number]
 type ViewKey = 'panorama' | 'ground' | 'underground'
 type FocusKind = 'targets' | 'view'
@@ -23,42 +22,16 @@ const UP = new THREE.Vector3(0, 1, 0)
 const ROUTE_COLORS = ['#62e1dc', '#88a7cf', '#7bd8bd', '#f0c27e', '#b9a5ff', '#7ec8e8']
 const ACTIVE_COLOR = 0x62e7d7
 const ACTIVE_CSS = '#62e7d7'
-const TEMP_NORMAL_CSS = '#70b7e7'
-const TEMP_HOT_CSS = '#ffb06b'
 const PANORAMA_DIR = new THREE.Vector3(0.64, 0.73, 0.21).normalize()
 const GROUND_DIR = new THREE.Vector3(0.78, 0.52, 1.3).normalize()
 const PORTAL_DIR = new THREE.Vector3(0.8, 0.43, 1.3).normalize()
 const UNDERGROUND_DIR = new THREE.Vector3(0.78, 0.62, 0.32).normalize()
-const TEMP_DIR = new THREE.Vector3(0.9, 0.55, 1.1).normalize()
 const KEY_LIGHT_DIR = new THREE.Vector3(-0.45, 1.25, 0.85).normalize()
 const FILL_LIGHT_DIR = new THREE.Vector3(1.05, 0.55, 0.72).normalize()
 
 // 坐标约定：接口为米制 [东, 北, 高]；Three.js 中为 X 向东、Y 向上、-Z 向北。
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
-}
-
-function asFiniteNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
-}
-
-function asPoint3(value: unknown): Vec3Tuple | null {
-  if (!Array.isArray(value) || value.length < 3) return null
-  const x = asFiniteNumber(value[0])
-  const y = asFiniteNumber(value[1])
-  const z = asFiniteNumber(value[2])
-  return x === null || y === null || z === null ? null : [x, y, z]
-}
-
-function toWorldPoint(value: unknown, origin: Vec3Tuple): THREE.Vector3 | null {
-  const point = asPoint3(value)
-  if (!point) return null
-  return new THREE.Vector3(point[0] - origin[0], point[2] - origin[2], -(point[1] - origin[1]))
-}
-
-function fmtMetric(value: number | null | undefined, digits = 1): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '—'
-  return String(Number(value.toFixed(digits)))
 }
 
 function sanitizeTargets(input: unknown): string[] {
@@ -95,139 +68,27 @@ interface NormalizedRoute {
   name: string
   color: string
   worldPoints: THREE.Vector3[]
-  planLength: number
   width: number
   height: number
 }
 
-interface NormalizedSection {
-  id: string
-  routeId: string
-  s: number
-  width: number
-  height: number
-  worldPos: THREE.Vector3 | null
+// 只用于三维造型的控制点，独立于业务数据。入口是局部坐标原点。
+interface NormalizedData { routes: NormalizedRoute[] }
+
+function tunnel(id: string, name: string, points: Position[], width: number, height: number, color: string): NormalizedRoute {
+  return { id, name, worldPoints: points.map(toWorld), width, height, color }
 }
 
-interface NormalizedTemp {
-  id: string
-  name: string
-  temp: number | null
-  abnormal: boolean
-  worldPos: THREE.Vector3 | null
-}
-
-interface NormalizedData {
-  hasData: boolean
-  demo: boolean
-  epoch: string
-  routes: NormalizedRoute[]
-  sections: NormalizedSection[]
-  temps: NormalizedTemp[]
-}
-
-function normalizeData(input: any): NormalizedData {
-  const source = input && typeof input === 'object' ? input : null
-  const rawPortal = source ? asPoint3(source.portal) : null
-  const origin: Vec3Tuple = rawPortal ?? [0, 0, 0]
-
-  const routes: NormalizedRoute[] = []
-  const routeIds = new Set<string>()
-  if (source && Array.isArray(source.routes)) {
-    source.routes.forEach((item: any, index: number) => {
-      if (!item || typeof item !== 'object') return
-      const id = String(item.id ?? '').trim()
-      if (!id || routeIds.has(id)) return
-      const worldPoints: THREE.Vector3[] = []
-      if (Array.isArray(item.points)) {
-        for (const rawPoint of item.points) {
-          const point = toWorldPoint(rawPoint, origin)
-          if (point) worldPoints.push(point)
-        }
-      }
-      let planLength = 0
-      for (let i = 1; i < worldPoints.length; i += 1) {
-        const previous = worldPoints[i - 1]
-        const current = worldPoints[i]
-        if (previous && current) planLength += Math.hypot(current.x - previous.x, current.z - previous.z)
-      }
-      const fallbackName = id === 'R1' ? '主巷' : id === 'R2' ? '支巷' : '巷道'
-      const name = String(item.name ?? '').trim() || fallbackName
-      routeIds.add(id)
-      routes.push({
-        id,
-        name,
-        color: ROUTE_COLORS[index % ROUTE_COLORS.length] ?? '#62e1dc',
-        worldPoints,
-        planLength,
-        width: id === 'R1' ? 4.2 : 3.8,
-        height: id === 'R1' ? 3.6 : 3.2,
-      })
-    })
-  }
-
-  const sections: NormalizedSection[] = []
-  const sectionIds = new Set<string>()
-  if (source && Array.isArray(source.sections)) {
-    source.sections.forEach((item: any) => {
-      if (!item || typeof item !== 'object') return
-      const id = String(item.id ?? '').trim()
-      if (!id || sectionIds.has(id)) return
-      sectionIds.add(id)
-      sections.push({
-        id,
-        routeId: String(item.route ?? '').trim(),
-        s: asFiniteNumber(item.s) ?? 0,
-        width: Math.max(0, asFiniteNumber(item.width) ?? 0),
-        height: Math.max(0, asFiniteNumber(item.height) ?? 0),
-        worldPos: toWorldPoint(item.pos, origin),
-      })
-    })
-  }
-
-  const temps: NormalizedTemp[] = []
-  const tempIds = new Set<string>()
-  if (source && Array.isArray(source.temps)) {
-    source.temps.forEach((item: any) => {
-      if (!item || typeof item !== 'object') return
-      const id = String(item.id ?? '').trim()
-      if (!id || tempIds.has(id)) return
-      tempIds.add(id)
-      temps.push({
-        id,
-        name: String(item.name ?? '').trim() || '测温点',
-        temp: asFiniteNumber(item.temp),
-        abnormal: Boolean(item.abnormal),
-        worldPos: toWorldPoint(item.pos, origin),
-      })
-    })
-  }
-
-  // 为无实测断面的巷道，以及缺宽高的断面，补足仅用于构型的默认尺寸。
-  for (const route of routes) {
-    const routeSections = sections.filter((section) => section.routeId === route.id)
-    const widths = routeSections.map((section) => section.width).filter((value) => value > 0)
-    const heights = routeSections.map((section) => section.height).filter((value) => value > 0)
-    if (widths.length > 0) route.width = Math.max(...widths)
-    if (heights.length > 0) route.height = Math.max(...heights)
-  }
-  for (const section of sections) {
-    const route = routes.find((item) => item.id === section.routeId)
-    if (!(section.width > 0)) section.width = route?.width ?? 4.2
-    if (!(section.height > 0)) section.height = route?.height ?? 3.6
-  }
-
-  const hasData =
-    source !== null &&
-    (routes.length > 0 || sections.length > 0 || temps.length > 0 || rawPortal !== null)
-  return {
-    hasData,
-    demo: Boolean(source?.demo),
-    epoch: typeof source?.epoch === 'string' ? source.epoch.trim() : '',
-    routes,
-    sections,
-    temps,
-  }
+const data: NormalizedData = {
+  routes: [
+    tunnel('R1', '主巷', [
+      [0, 0, 0], [0, 9, -2], [1, 17, -5], [4, 25, -8], [9, 33, -11],
+      [15, 42, -14], [17, 52, -17], [14, 63, -20], [8, 74, -23], [7, 83, -26],
+    ], 4.2, 3.6, ROUTE_COLORS[0]!),
+    tunnel('R2', '支巷', [
+      [9, 33, -11], [17, 34, -12], [25, 33, -14], [33, 31, -15], [41, 34, -17],
+    ], 3.8, 3.2, ROUTE_COLORS[1]!),
+  ],
 }
 
 // ---------------------------------------------------------------------------
@@ -241,7 +102,6 @@ const webglError = ref('')
 const isCompact = ref(false)
 const xrayMode = ref(false)
 const localPicked = ref('')
-const normalized = shallowRef<NormalizedData>(normalizeData(null))
 
 const labelDefs = shallowRef<LabelDef[]>([])
 
@@ -271,12 +131,9 @@ const stageSize = { width: 1, height: 1 }
 let currentWorld: THREE.Group | null = null
 let terrainGroup: THREE.Group | null = null
 let undergroundGroup: THREE.Group | null = null
-let thermalGroup: THREE.Group | null = null
 let helpersGroup: THREE.Group | null = null
 let portalRuntime: PortalRuntime | null = null
 let routeRuntimes: RouteRuntime[] = []
-let sectionRuntimes: SectionRuntime[] = []
-let tempRuntimes: TempRuntime[] = []
 let pickables: THREE.Object3D[] = []
 let slabMaterials: SlabMaterialState[] = []
 let slabMeshes: THREE.Mesh[] = []
@@ -291,9 +148,6 @@ let hemiLight: THREE.HemisphereLight | null = null
 const raycaster = new THREE.Raycaster()
 const pointerNdc = new THREE.Vector2()
 let pointerStart: { x: number; y: number; id: number; button: number } | null = null
-const colorActive = new THREE.Color(ACTIVE_COLOR)
-const colorHot = new THREE.Color(TEMP_HOT_CSS)
-const colorCool = new THREE.Color(TEMP_NORMAL_CSS)
 
 const reducedMotion =
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -302,7 +156,7 @@ const reducedMotion =
 
 interface LabelDef {
   id: string
-  kind: 'portal' | 'route' | 'section' | 'temp'
+  kind: 'portal' | 'route'
   text: string
   activeText: string
   anchor: THREE.Vector3
@@ -343,52 +197,6 @@ interface RouteRuntime {
   highlightMat: THREE.MeshBasicMaterial
   focusBox: THREE.Box3
   anchor: THREE.Vector3
-}
-
-interface SectionRuntime {
-  id: string
-  routeId: string
-  sValue: number
-  width: number
-  height: number
-  base: THREE.Vector3
-  right: THREE.Vector3
-  tangent: THREE.Vector3
-  normal: THREE.Vector3
-  focusDir: THREE.Vector3
-  focusBox: THREE.Box3
-  anchor: THREE.Vector3
-  baseColor: THREE.Color
-  lineMat: THREE.LineBasicMaterial
-  glowMat: THREE.LineBasicMaterial
-  glowLine: THREE.LineLoop
-  glowTube: THREE.Mesh
-  glowTubeMat: THREE.MeshBasicMaterial
-  fillMat: THREE.MeshBasicMaterial
-  halo: THREE.Sprite
-  haloMat: THREE.SpriteMaterial
-  haloBase: number
-  active: boolean
-}
-
-interface TempRuntime {
-  id: string
-  name: string
-  temp: number | null
-  abnormal: boolean
-  group: THREE.Group
-  baseColor: THREE.Color
-  coreMat: THREE.MeshStandardMaterial
-  core: THREE.Mesh
-  wireMat: THREE.LineBasicMaterial
-  wire: THREE.LineSegments
-  halo: THREE.Sprite
-  haloMat: THREE.SpriteMaterial
-  haloBase: number
-  phase: number
-  focusBox: THREE.Box3
-  anchor: THREE.Vector3
-  active: boolean
 }
 
 interface PortalSpec {
@@ -477,10 +285,8 @@ const viewMode = computed<ViewKey>(() => {
 
 const knownTargetIds = computed<Set<string>>(() => {
   const ids = new Set<string>(['portal'])
-  const value = normalized.value
+  const value = data
   for (const route of value.routes) ids.add(route.id)
-  for (const section of value.sections) ids.add(section.id)
-  for (const temp of value.temps) ids.add(temp.id)
   return ids
 })
 
@@ -491,22 +297,13 @@ const effectiveTargets = computed<string[]>(() => {
 })
 
 const routeLegend = computed(() =>
-  normalized.value.routes.map((route) => ({ id: route.id, name: route.name, color: route.color })),
+  data.routes.map((route) => ({ id: route.id, name: route.name, color: route.color })),
 )
-
-const counts = computed(() => ({
-  routes: normalized.value.routes.length,
-  sections: normalized.value.sections.length,
-  temps: normalized.value.temps.length,
-  abnormal: normalized.value.temps.filter((item) => item.abnormal).length,
-}))
 
 function targetVisibleInMode(id: string, mode: ViewKey): boolean {
   if (id === 'portal') return mode !== 'underground'
-  const value = normalized.value
-  if (value.sections.some((item) => item.id === id)) return mode !== 'ground'
+  const value = data
   if (value.routes.some((item) => item.id === id)) return mode !== 'ground'
-  if (value.temps.some((item) => item.id === id)) return true
   return false
 }
 
@@ -733,19 +530,6 @@ function nearestFrameByPlan(frames: RouteFrame[], target: number): RouteFrame {
   let bestDistance = Math.abs(best.plan - target)
   for (const frame of frames) {
     const distance = Math.abs(frame.plan - target)
-    if (distance < bestDistance) {
-      best = frame
-      bestDistance = distance
-    }
-  }
-  return best
-}
-
-function nearestFrameTo(frames: RouteFrame[], point: THREE.Vector3): RouteFrame {
-  let best = frames[0]!
-  let bestDistance = Infinity
-  for (const frame of frames) {
-    const distance = frame.p.distanceToSquared(point)
     if (distance < bestDistance) {
       best = frame
       bestDistance = distance
@@ -1087,320 +871,6 @@ function buildRoutes(
 }
 
 // ---------------------------------------------------------------------------
-// 可点断面
-// ---------------------------------------------------------------------------
-
-function buildSections(
-  data: NormalizedData,
-  parent: THREE.Group,
-  glowTex: THREE.Texture,
-): THREE.Box3 {
-  const out: SectionRuntime[] = []
-  const bounds = new THREE.Box3()
-  for (const raw of data.sections) {
-    const route = routeRuntimes.find((item) => item.id === raw.routeId)
-    let frame: RouteFrame | null = null
-    let base: THREE.Vector3 | null = null
-    if (route && raw.worldPos) {
-      frame = nearestFrameTo(route.frames, raw.worldPos)
-      base = raw.worldPos.clone()
-      // 断面竖向以巷道底板为基准，避免出现悬浮或埋入底板。
-      base.y = frame.p.y
-    } else if (route) {
-      frame = nearestFrameByPlan(route.frames, raw.s)
-      base = frame.p.clone()
-    } else if (raw.worldPos) {
-      base = raw.worldPos.clone()
-      const allFrames = routeRuntimes.flatMap((item) => item.frames)
-      if (allFrames.length > 0) frame = nearestFrameTo(allFrames, base)
-    }
-    if (!base) continue
-    if (!frame) {
-      frame = {
-        p: base.clone(),
-        t: new THREE.Vector3(0, 0, -1),
-        right: new THREE.Vector3(1, 0, 0),
-        plan: raw.s,
-      }
-    }
-
-    const halfW = clamp(raw.width / 2, 0.45, 6)
-    const height = clamp(raw.height, 0.8, 10)
-    const profile = archProfilePoints(halfW, height, 20)
-    const baseColor = new THREE.Color(route?.colorHex ?? '#8fe7f1').lerp(
-      new THREE.Color(0xffffff),
-      0.24,
-    )
-
-    const group = new THREE.Group()
-    group.name = `断面-${raw.id}`
-    const right = frame.right.clone().normalize()
-    const normal = new THREE.Vector3().crossVectors(right, UP).normalize()
-    const basis = new THREE.Matrix4().makeBasis(right, UP, normal)
-    group.quaternion.setFromRotationMatrix(basis)
-    group.position.copy(base)
-    parent.add(group)
-    group.updateMatrixWorld(true)
-
-    const lineGeometry = new THREE.BufferGeometry().setFromPoints(
-      profile.map((node) => new THREE.Vector3(node.x, node.y, 0)),
-    )
-    const lineMat = new THREE.LineBasicMaterial({
-      color: baseColor.clone(),
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-    })
-    const baseLine = new THREE.LineLoop(lineGeometry, lineMat)
-    baseLine.name = `断面边线-${raw.id}`
-    baseLine.renderOrder = 5
-    group.add(baseLine)
-
-    const glowMat = new THREE.LineBasicMaterial({
-      color: ACTIVE_COLOR,
-      transparent: true,
-      opacity: 0.52,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
-    })
-    const glowLine = new THREE.LineLoop(lineGeometry, glowMat)
-    glowLine.name = `断面高亮-${raw.id}`
-    glowLine.renderOrder = 8
-    glowLine.visible = false
-    group.add(glowLine)
-
-    const glowTubeMat = new THREE.MeshBasicMaterial({
-      color: ACTIVE_COLOR,
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
-    })
-    const glowCurve = new THREE.CatmullRomCurve3(
-      profile.map((node) => new THREE.Vector3(node.x, node.y, 0)),
-      true,
-      'centripetal',
-      0.5,
-    )
-    const glowTube = new THREE.Mesh(
-      new THREE.TubeGeometry(
-        glowCurve,
-        76,
-        clamp(Math.min(halfW, height) * 0.027, 0.034, 0.07),
-        6,
-        true,
-      ),
-      glowTubeMat,
-    )
-    glowTube.name = `断面发光拱-${raw.id}`
-    glowTube.renderOrder = 9
-    glowTube.visible = false
-    group.add(glowTube)
-
-    const shape = new THREE.Shape()
-    const firstNode = profile[0]
-    if (!firstNode) continue
-    shape.moveTo(firstNode.x, firstNode.y)
-    for (let i = 1; i < profile.length; i += 1) {
-      const node = profile[i]
-      if (node) shape.lineTo(node.x, node.y)
-    }
-    shape.closePath()
-    const fillMat = new THREE.MeshBasicMaterial({
-      color: baseColor.clone(),
-      transparent: true,
-      opacity: 0.035,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
-    })
-    const fill = new THREE.Mesh(new THREE.ShapeGeometry(shape), fillMat)
-    fill.position.z = 0.008
-    fill.renderOrder = 4
-    fill.name = `断面膜-${raw.id}`
-    group.add(fill)
-
-    const pickMat = new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      colorWrite: false,
-    })
-    const pickMesh = new THREE.Mesh(new THREE.PlaneGeometry(halfW * 2, height), pickMat)
-    pickMesh.position.y = height / 2
-    pickMesh.userData.pickId = raw.id
-    pickMesh.name = `断面拾取面-${raw.id}`
-    group.add(pickMesh)
-    pickables.push(pickMesh)
-
-    const haloBase = clamp(halfW * 0.55, 0.65, 2.2)
-    const haloMat = new THREE.SpriteMaterial({
-      map: glowTex,
-      color: baseColor.clone(),
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-    const halo = new THREE.Sprite(haloMat)
-    halo.position.set(0, height + 0.08, 0.04)
-    halo.scale.setScalar(haloBase)
-    halo.renderOrder = 8
-    group.add(halo)
-
-    const focusBox = new THREE.Box3()
-    const localCorner = new THREE.Vector3()
-    for (const x of [-halfW - 1.5, halfW + 1.5]) {
-      for (const y of [-1.1, height + 1.5]) {
-        for (const z of [-3.0, 3.0]) {
-          localCorner.set(x, y, z).applyMatrix4(group.matrixWorld)
-          focusBox.expandByPoint(localCorner)
-        }
-      }
-    }
-    const focusDir = frame.t
-      .clone()
-      .multiplyScalar(0.9)
-      .addScaledVector(right, 0.28)
-      .addScaledVector(UP, 0.38)
-    focusDir.y = Math.max(focusDir.y, 0.24)
-    focusDir.normalize()
-    const anchor = new THREE.Vector3(0, height + 0.36, 0).applyMatrix4(group.matrixWorld)
-
-    out.push({
-      id: raw.id,
-      routeId: raw.routeId,
-      sValue: raw.s,
-      width: halfW * 2,
-      height,
-      base: base.clone(),
-      right,
-      tangent: frame.t.clone(),
-      normal,
-      focusDir,
-      focusBox,
-      anchor,
-      baseColor,
-      lineMat,
-      glowMat,
-      glowLine,
-      glowTube,
-      glowTubeMat,
-      fillMat,
-      halo,
-      haloMat,
-      haloBase,
-      active: false,
-    })
-    bounds.union(focusBox)
-  }
-  sectionRuntimes = out
-  return bounds
-}
-
-// ---------------------------------------------------------------------------
-// 测温点
-// ---------------------------------------------------------------------------
-
-function buildTemps(data: NormalizedData, parent: THREE.Group, glowTex: THREE.Texture): void {
-  const out: TempRuntime[] = []
-  let index = 0
-  for (const raw of data.temps) {
-    if (!raw.worldPos) continue
-    const abnormal = raw.abnormal
-    const radius = abnormal ? 0.32 : 0.22
-    const baseColor = new THREE.Color(abnormal ? TEMP_HOT_CSS : TEMP_NORMAL_CSS)
-    const group = new THREE.Group()
-    group.name = `测温点-${raw.id}`
-    group.position.copy(raw.worldPos)
-    parent.add(group)
-
-    const coreMat = new THREE.MeshStandardMaterial({
-      color: baseColor.clone(),
-      emissive: baseColor.clone(),
-      emissiveIntensity: abnormal ? 1.65 : 0.9,
-      roughness: 0.3,
-      metalness: 0.08,
-    })
-    const core = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), coreMat)
-    core.name = `测温点核心-${raw.id}`
-    group.add(core)
-
-    const wireMat = new THREE.LineBasicMaterial({
-      color: baseColor.clone(),
-      transparent: true,
-      opacity: 0.6,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
-    })
-    const wire = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(radius * (abnormal ? 1.86 : 1.62), 1)),
-      wireMat,
-    )
-    wire.name = `测温点光环-${raw.id}`
-    group.add(wire)
-
-    const haloBase = abnormal ? 2.5 : 1.45
-    const haloMat = new THREE.SpriteMaterial({
-      map: glowTex,
-      color: baseColor.clone(),
-      transparent: true,
-      opacity: abnormal ? 0.76 : 0.5,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-    const halo = new THREE.Sprite(haloMat)
-    halo.scale.setScalar(haloBase)
-    halo.renderOrder = 9
-    group.add(halo)
-
-    const hitMat = new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      colorWrite: false,
-    })
-    const hit = new THREE.Mesh(new THREE.SphereGeometry(radius * 2.25, 10, 8), hitMat)
-    hit.userData.pickId = raw.id
-    hit.name = `测温点拾取球-${raw.id}`
-    group.add(hit)
-    pickables.push(hit)
-
-    const focusBox = new THREE.Box3().setFromCenterAndSize(
-      raw.worldPos.clone().addScaledVector(UP, radius * 0.5),
-      new THREE.Vector3(abnormal ? 3.0 : 2.4, abnormal ? 3.0 : 2.4, abnormal ? 3.0 : 2.4),
-    )
-    const phase = index * 1.73 + (abnormal ? 0.6 : 0)
-    out.push({
-      id: raw.id,
-      name: raw.name,
-      temp: raw.temp,
-      abnormal,
-      group,
-      baseColor,
-      coreMat,
-      core,
-      wireMat,
-      wire,
-      halo,
-      haloMat,
-      haloBase,
-      phase,
-      focusBox,
-      anchor: raw.worldPos.clone().addScaledVector(UP, radius + 0.52),
-      active: false,
-    })
-    index += 1
-  }
-  tempRuntimes = out
-}
-
-// ---------------------------------------------------------------------------
 // 地面地块范围、入口拱门尺寸与程序化贴图
 // ---------------------------------------------------------------------------
 
@@ -1416,8 +886,6 @@ function computeParcelSpec(data: NormalizedData, mainRoute: RouteRuntime | null)
     maxZ = Math.max(maxZ, point.z)
   }
   for (const route of data.routes) for (const point of route.worldPoints) include(point)
-  for (const section of data.sections) if (section.worldPos) include(section.worldPos)
-  for (const temp of data.temps) if (temp.worldPos) include(temp.worldPos)
 
   const spanX = maxX - minX
   const spanZ = maxZ - minZ
@@ -2848,8 +2316,6 @@ function disposeWorld(): void {
   if (renderer) renderer.renderLists.dispose()
   pickables = []
   routeRuntimes = []
-  sectionRuntimes = []
-  tempRuntimes = []
   portalRuntime = null
   slabMaterials = []
   slabMeshes = []
@@ -2859,15 +2325,12 @@ function disposeWorld(): void {
   labelDefs.value = []
   terrainGroup = null
   undergroundGroup = null
-  thermalGroup = null
   helpersGroup = null
 }
 
 function rebuildScene(): void {
   if (!renderer || !mounted) return
   disposeWorld()
-  const data = normalizeData(props.data)
-  normalized.value = data
   localPicked.value = ''
 
   const root = new THREE.Group()
@@ -2880,28 +2343,9 @@ function rebuildScene(): void {
   undergroundGroup = new THREE.Group()
   undergroundGroup.name = '地下图层'
   root.add(undergroundGroup)
-  thermalGroup = new THREE.Group()
-  thermalGroup.name = '测温点图层'
-  root.add(thermalGroup)
   helpersGroup = new THREE.Group()
   helpersGroup.name = '测量辅助图层'
   root.add(helpersGroup)
-
-  if (!data.hasData) {
-    siteBox = new THREE.Box3(new THREE.Vector3(-26, -4, -30), new THREE.Vector3(26, 9, 22))
-    siteRadius = siteBox.getBoundingSphere(new THREE.Sphere()).radius
-    updateLights(new THREE.Vector3(0, -1, -4), siteRadius)
-    if (controls) {
-      controls.minDistance = 1
-      controls.maxDistance = 160
-    }
-    applyVisibility()
-    syncHighlights()
-    labelsDirty = true
-    cameraInitialized = false
-    sceneReady = true
-    return
-  }
 
   const glowTex = makeGlowTexture()
   const routeBuild = buildRoutes(data, undergroundGroup, glowTex)
@@ -2912,9 +2356,6 @@ function rebuildScene(): void {
   const portalSpec = computePortalSpec(mainRoute)
 
   portalRuntime = buildPortal(terrainGroup, portalSpec, glowTex)
-  const sectionBounds = buildSections(data, undergroundGroup, glowTex)
-  if (!sectionBounds.isEmpty()) undergroundBounds.union(sectionBounds)
-  buildTemps(data, thermalGroup, glowTex)
   buildGround(terrainGroup, parcel, portalSpec, glowTex)
   buildHelpers(root, helpersGroup, parcel, glowTex, portalSpec.topY)
 
@@ -2930,39 +2371,14 @@ function rebuildScene(): void {
     },
   ]
   for (const route of routeRuntimes) {
-    const rawRoute = data.routes.find((item) => item.id === route.id)
     defs.push({
       id: route.id,
       kind: 'route',
       text: `${route.id} ${route.name}`,
-      activeText: `${route.id} ${route.name} · 水平长约 ${fmtMetric(rawRoute?.planLength ?? route.planLength, 1)} 米`,
+      activeText: route.id + " " + route.name,
       anchor: route.anchor.clone(),
       color: route.colorHex,
       priority: 82,
-    })
-  }
-  for (const section of sectionRuntimes) {
-    const route = routeRuntimes.find((item) => item.id === section.routeId)
-    defs.push({
-      id: section.id,
-      kind: 'section',
-      text: `${section.id} · ${fmtMetric(section.sValue, 0)}米`,
-      activeText: `${section.id} · ${fmtMetric(section.width, 1)}×${fmtMetric(section.height, 1)}米`,
-      anchor: section.anchor.clone(),
-      color: route?.colorHex ?? '#a5e8f2',
-      priority: 64,
-    })
-  }
-  for (const temp of tempRuntimes) {
-    const tempText = temp.temp === null ? '暂无温度' : `${fmtMetric(temp.temp, 1)}℃`
-    defs.push({
-      id: temp.id,
-      kind: 'temp',
-      text: `${temp.id} ${fmtMetric(temp.temp, 1)}℃`,
-      activeText: `${temp.id} ${temp.name} · ${tempText} · ${temp.abnormal ? '异常' : '正常'}`,
-      anchor: temp.anchor.clone(),
-      color: temp.abnormal ? TEMP_HOT_CSS : TEMP_NORMAL_CSS,
-      priority: temp.abnormal ? 78 : 48,
     })
   }
   labelDefs.value = defs
@@ -2996,7 +2412,6 @@ function applyVisibility(): void {
   xrayMode.value = xray
   if (terrainGroup) terrainGroup.visible = mode !== 'underground' && !xray
   if (undergroundGroup) undergroundGroup.visible = mode !== 'ground'
-  if (thermalGroup) thermalGroup.visible = !xray
   if (helpersGroup) helpersGroup.visible = mode !== 'ground'
 
   const groundSolid = mode === 'ground'
@@ -3034,45 +2449,6 @@ function syncHighlights(): void {
     route.highlightGroup.visible = on && showUnderground
   }
 
-  for (const section of sectionRuntimes) {
-    const on = active.has(section.id)
-    section.active = on
-    section.lineMat.color.copy(on ? colorActive : section.baseColor)
-    section.lineMat.opacity = on ? 1 : 0.66
-    section.glowLine.visible = on
-    section.glowMat.opacity = 0.46
-    section.glowTube.visible = on
-    section.glowTubeMat.opacity = 0.38
-    section.fillMat.color.copy(on ? colorActive : section.baseColor)
-    section.fillMat.opacity = on ? 0.12 : 0.035
-    section.haloMat.color.copy(on ? colorActive : section.baseColor)
-    section.haloMat.opacity = on ? 0.58 : 0.32
-    section.halo.scale.setScalar(section.haloBase)
-  }
-
-  for (const temp of tempRuntimes) {
-    const on = active.has(temp.id)
-    temp.group.visible = mode !== 'underground' || on
-    const baseColor = temp.abnormal ? colorHot : colorCool
-    const shownColor = baseColor
-    temp.active = on
-    temp.coreMat.depthTest = !on
-    temp.coreMat.depthWrite = !on
-    temp.wireMat.depthTest = !on
-    temp.haloMat.depthTest = !on
-    temp.core.renderOrder = on ? 12 : 0
-    temp.wire.renderOrder = on ? 13 : 0
-    temp.halo.renderOrder = on ? 14 : 9
-    temp.coreMat.color.copy(shownColor)
-    temp.coreMat.emissive.copy(shownColor)
-    temp.coreMat.emissiveIntensity = on ? 1.3 : temp.abnormal ? 1.0 : 0.65
-    temp.wireMat.color.copy(shownColor)
-    temp.wireMat.opacity = on ? 0.86 : 0.38
-    temp.haloMat.color.copy(shownColor)
-    temp.haloMat.opacity = on ? 0.52 : temp.abnormal ? 0.32 : 0.24
-    temp.halo.scale.setScalar(temp.haloBase)
-  }
-
   if (portalRuntime) {
     const on = active.has('portal')
     portalRuntime.active = on
@@ -3085,13 +2461,6 @@ function syncHighlights(): void {
     portalRuntime.haloMat.opacity = 0.34
   }
   labelsDirty = true
-}
-
-function animateDynamics(time: number): void {
-  for (const temp of tempRuntimes) {
-    temp.wire.rotation.y = time * (temp.abnormal ? 0.55 : 0.38) + temp.phase
-    temp.wire.rotation.x = Math.sin(time * 0.45 + temp.phase) * 0.22
-  }
 }
 
 function computeFitDistance(
@@ -3209,14 +2578,7 @@ function fitViewOnly(animate: boolean): void {
 
 function findEntityVisible(id: string): boolean {
   if (id === 'portal') return Boolean(terrainGroup?.visible && portalRuntime)
-  if (sectionRuntimes.some((item) => item.id === id)) return Boolean(undergroundGroup?.visible)
   if (routeRuntimes.some((item) => item.id === id)) return Boolean(undergroundGroup?.visible)
-  if (tempRuntimes.some((item) => item.id === id)) {
-    return (
-      Boolean(thermalGroup?.visible) &&
-      (viewMode.value !== 'underground' || effectiveTargets.value.includes(id))
-    )
-  }
   return false
 }
 
@@ -3225,59 +2587,24 @@ function computeTargetFocus(
 ): { box: THREE.Box3; direction: THREE.Vector3 } | null {
   const box = new THREE.Box3()
   let singleDir: THREE.Vector3 | null = null
-  let singleSection: SectionRuntime | null = null
   let included = 0
-  let tempCount = 0
-  let portalCount = 0
-  let sectionCount = 0
-  let routeCount = 0
   for (const id of ids) {
     if (!findEntityVisible(id)) continue
     if (id === 'portal' && portalRuntime) {
       box.union(portalRuntime.focusBox)
       included += 1
-      portalCount += 1
       if (ids.length === 1) singleDir = portalRuntime.focusDir.clone()
-      continue
-    }
-    const section = sectionRuntimes.find((item) => item.id === id)
-    if (section) {
-      box.union(section.focusBox)
-      included += 1
-      sectionCount += 1
-      if (ids.length === 1) {
-        singleDir = section.focusDir.clone()
-        singleSection = section
-      }
       continue
     }
     const route = routeRuntimes.find((item) => item.id === id)
     if (route) {
       box.union(route.focusBox)
       included += 1
-      routeCount += 1
       continue
-    }
-    const temp = tempRuntimes.find((item) => item.id === id)
-    if (temp) {
-      box.union(temp.focusBox)
-      included += 1
-      tempCount += 1
-      if (ids.length === 1) singleDir = TEMP_DIR.clone()
     }
   }
   if (included === 0 || box.isEmpty()) return null
-  let direction = singleDir ?? PANORAMA_DIR.clone()
-  if (ids.length > 1) {
-    if (sectionCount === 0 && routeCount === 0 && tempCount > 0) {
-      direction = portalCount > 0 ? PORTAL_DIR.clone() : TEMP_DIR.clone()
-    }
-  }
-  if (singleSection && direction.y < 0.29) {
-    direction = direction.clone()
-    direction.y = 0.29
-    direction.normalize()
-  }
+  const direction = singleDir ?? PANORAMA_DIR.clone()
   return { box, direction }
 }
 
@@ -3289,7 +2616,6 @@ function focusTargetsOrView(animate: boolean): void {
     ids.length > 0 &&
     ids.every(
       (id) =>
-        sectionRuntimes.some((section) => section.id === id) ||
         routeRuntimes.some((route) => route.id === id),
     )
   if (nextXray !== xrayFocus) {
@@ -3345,7 +2671,7 @@ interface ScreenRect {
 function labelVisibleInView(label: LabelDef): boolean {
   const mode = viewMode.value
   if (label.kind === 'portal') return mode !== 'underground'
-  if (label.kind === 'route' || label.kind === 'section') return mode !== 'ground'
+  if (label.kind === 'route') return mode !== 'ground'
   return true
 }
 
@@ -3394,8 +2720,7 @@ function layoutLabels(): void {
     .filter(
       (label) =>
         labelVisibleInView(label) &&
-        (active.has(label.id) || findEntityVisible(label.id)) &&
-        (label.kind !== 'temp' || active.has(label.id) || label.priority >= 70),
+        (active.has(label.id) || findEntityVisible(label.id)),
     )
     .slice()
     .sort((a, b) => {
@@ -3411,14 +2736,9 @@ function layoutLabels(): void {
   const insetBottom = isCompact.value ? 60 : 48
   const projected = new THREE.Vector3()
   let shown = 0
-  let inactiveTempShown = 0
-  const inactiveTempLimit = active.has('portal') ? 0 : viewMode.value === 'ground' ? 1 : 2
 
   for (const label of candidates) {
     if (shown >= maxVisible) break
-    if (label.kind === 'temp' && !active.has(label.id) && inactiveTempShown >= inactiveTempLimit) {
-      continue
-    }
     const element = elements.get(label.id)
     if (!element) continue
     projected.copy(label.anchor).project(camera)
@@ -3473,7 +2793,6 @@ function layoutLabels(): void {
     element.style.visibility = 'visible'
     placed.push(chosen.rect)
     shown += 1
-    if (label.kind === 'temp' && !active.has(label.id)) inactiveTempShown += 1
   }
 }
 
@@ -3502,8 +2821,6 @@ function pickFromEvent(event: PointerEvent): string | null {
   pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
   raycaster.setFromCamera(pointerNdc, camera)
   const hits = raycaster.intersectObjects(pickables, false)
-  const routeIds = new Set(routeRuntimes.map((route) => route.id))
-  let fallback: string | null = null
   for (const hit of hits) {
     const id = hit.object.userData.pickId
     if (hit.object === portalRuntime?.occluder) {
@@ -3511,11 +2828,9 @@ function pickFromEvent(event: PointerEvent): string | null {
       continue
     }
     if (typeof id !== 'string' || !findEntityVisible(id)) continue
-    // 断面与测温点优先于其半透明外壳与巷道体，避免标记被大面遮挡。
-    if (id !== 'portal' && !routeIds.has(id)) return id
-    if (!fallback) fallback = id
+    return id
   }
-  return fallback
+  return null
 }
 
 function chooseTarget(id: string): void {
@@ -3603,7 +2918,6 @@ function resizeRenderer(): void {
 function renderFrame(now: number): void {
   rafId = requestAnimationFrame(renderFrame)
   if (!renderer || !controls) return
-  const time = now * 0.001
   if (cameraTween) {
     const raw = clamp((now - cameraTween.start) / Math.max(1, cameraTween.duration), 0, 1)
     const eased = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2
@@ -3619,7 +2933,6 @@ function renderFrame(now: number): void {
   } else {
     controls.update()
   }
-  animateDynamics(time)
   updateCompass()
   if (labelsDirty) layoutLabels()
   renderer.render(scene, camera)
@@ -3628,16 +2941,28 @@ function renderFrame(now: number): void {
 let lastPropsView = props.view
 let lastPropsTargets = sanitizeTargets(props.targets)
 
-watch(
-  () => props.data,
-  () => {
-    if (!mounted) return
-    rebuildScene()
-    scheduleFocus('targets', true)
-  },
-  { deep: true },
+const overlay = new THREE.Points(
+  new THREE.BufferGeometry(),
+  new THREE.PointsMaterial({ size: 9, sizeAttenuation: false, vertexColors: true, depthTest: false }),
 )
-
+overlay.renderOrder = 100
+scene.add(overlay)
+watch(() => props.points, (points) => {
+  const colors: number[] = []
+  const positions = points.map((point) => {
+    const color = point.value === null ? 0x92989f : point.abnormal ? 0xffbd69 : 0x70b7e7
+    colors.push(...new THREE.Color(color).toArray())
+    return toWorld(point.pos)
+  })
+  overlay.geometry.dispose()
+  overlay.geometry = new THREE.BufferGeometry().setFromPoints(positions)
+  overlay.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  overlay.visible = points.length > 0
+}, { immediate: true })
+onBeforeUnmount(() => {
+  overlay.geometry.dispose()
+  overlay.material.dispose()
+})
 watch(
   [() => props.view, () => props.targets],
   ([nextView, nextTargets]) => {
@@ -3774,11 +3099,11 @@ defineExpose({ resetView })
       ref="canvasRef"
       class="mine-canvas"
       role="img"
-      aria-label="模拟矿井三维示意模型：地面混凝土拱门、地块草木与地下拱形巷道。可拖动旋转、滚轮缩放，并点击断面、测温点、巷道或拱门选择对象。"
+      aria-label="模拟矿井三维示意模型：地面混凝土拱门、地块草木与地下拱形巷道。可拖动旋转、滚轮缩放，并点击巷道或拱门选择对象。"
     ></canvas>
 
     <aside
-      v-if="!webglError && normalized.hasData"
+      v-if="!webglError"
       class="legend-card"
       data-ui-block
       aria-label="场景图例"
@@ -3789,17 +3114,8 @@ defineExpose({ resetView })
           <span class="legend-swatch legend-swatch--route" :style="{ color: route.color }"></span>
           <span>{{ route.id }} {{ route.name }}</span>
         </li>
-        <li><span class="legend-swatch legend-swatch--section"></span><span>已测断面</span></li>
-        <li><span class="legend-swatch legend-swatch--cool"></span><span>正常测温点</span></li>
-        <li><span class="legend-swatch legend-swatch--hot"></span><span>异常测温点</span></li>
+        <li v-if="points.length">专题点 · {{ points.length }} 处</li>
       </ul>
-      <div class="legend-stats">
-        <span><b>{{ counts.routes }}</b> 巷道</span>
-        <i></i>
-        <span><b>{{ counts.sections }}</b> 断面</span>
-        <i></i>
-        <span><b>{{ counts.temps }}</b> 测温点</span>
-      </div>
     </aside>
 
     <div class="scene-tools" data-ui-block>
@@ -3838,11 +3154,6 @@ defineExpose({ resetView })
       <span>{{ webglError }}</span>
     </div>
 
-    <div v-else-if="!normalized.hasData" class="empty-state" data-ui-block>
-      <span class="state-icon" aria-hidden="true"><UiIcon name="cube" :size="22" /></span>
-      <strong>暂无三维场景数据</strong>
-      <span>等待巷道中线、断面与测温点数据接入</span>
-    </div>
   </section>
 </template>
 
@@ -3937,58 +3248,6 @@ defineExpose({ resetView })
 .legend-swatch--route {
   height: 3px;
   background: currentColor;
-}
-
-.legend-swatch--section {
-  width: 14px;
-  height: 10px;
-  border: 1.5px solid #b7edf2;
-  border-radius: 6px 6px 2px 2px;
-  background: rgba(127, 223, 235, 0.08);
-}
-
-.legend-swatch--cool,
-.legend-swatch--hot {
-  width: 8px;
-  height: 8px;
-  margin-right: 4px;
-  margin-left: 4px;
-  border-radius: 50%;
-}
-
-.legend-swatch--cool {
-  background: #70b7e7;
-}
-
-.legend-swatch--hot {
-  background: #ffb06b;
-}
-
-.legend-stats {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  color: var(--text-3);
-  font-size: var(--font-xs);
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.legend-stats b {
-  margin-right: 1px;
-  color: var(--text-2);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.legend-stats i {
-  width: 1px;
-  height: 9px;
-  background: var(--line);
 }
 
 .scene-tools {

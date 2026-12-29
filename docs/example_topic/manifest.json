@@ -1,0 +1,7 @@
+{
+  "id": "example_topic",
+  "name": "接入验证",
+  "owner": "示例组",
+  "unit": "m",
+  "mode": "file"
+}

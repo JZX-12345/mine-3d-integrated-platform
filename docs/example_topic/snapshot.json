@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "topic_id": "example_topic",
+  "unit": "m",
+  "coordinates": "mine_local_enh_m",
+  "demo": true,
+  "epoch": "2026-01-01",
+  "source": "仅供联调的合成点",
+  "algorithm": "直接读取 v1",
+  "points": [
+    {"id": "A", "pos": [0, 8, 1], "value": 1.25, "abnormal": false},
+    {"id": "B", "pos": [6, 20, 1], "value": 2.75, "abnormal": true},
+    {"id": "C", "pos": [12, 32, 1], "value": null}
+  ]
+}
