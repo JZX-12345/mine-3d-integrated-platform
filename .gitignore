@@ -25,7 +25,6 @@ config.local.*
 
 # Development environments and build output
 .deck/
-.mine-env/
 .venv/
 venv/
 __pycache__/
@@ -41,6 +40,12 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 *.log
+
+# Local launch helpers, key setup and machine-specific environment files
+/启动平台.ps1
+/启动平台.cmd
+/设置密钥.ps1
+/environment.yml
 .idea/
 .vscode/
 .codex/
