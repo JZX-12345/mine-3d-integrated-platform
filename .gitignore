@@ -101,4 +101,7 @@ data/
 private/
 output/
 exports/
+
+# Local reference archive (documents and presentations, not runtime dependencies)
+/archive/
 演示文稿/

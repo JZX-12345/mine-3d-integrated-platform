@@ -239,6 +239,7 @@ const compassNeedleRef = ref<HTMLElement | null>(null)
 const webglError = ref('')
 const isCompact = ref(false)
 const isNarrow = ref(false)
+const xrayMode = ref(false)
 const localPicked = ref('')
 const normalized = shallowRef<NormalizedData>(normalizeData(null))
 
@@ -259,6 +260,7 @@ let cameraInitialized = false
 let hasValidSize = false
 let hasUserNavigated = false
 let labelsDirty = true
+let xrayFocus = false
 let pendingFocus: FocusKind | null = null
 let pendingFocusAnimate = true
 let focusQueued = false
@@ -377,6 +379,7 @@ interface TempRuntime {
   group: THREE.Group
   baseColor: THREE.Color
   coreMat: THREE.MeshStandardMaterial
+  core: THREE.Mesh
   wireMat: THREE.LineBasicMaterial
   wire: THREE.LineSegments
   halo: THREE.Sprite
@@ -1413,6 +1416,7 @@ function buildTemps(data: NormalizedData, parent: THREE.Group, glowTex: THREE.Te
       group,
       baseColor,
       coreMat,
+      core,
       wireMat,
       wire,
       halo,
@@ -2070,6 +2074,8 @@ function buildPortal(parent: THREE.Group, spec: PortalSpec, glowTex: THREE.Textu
   occluder.visible = false
   occluder.name = '地面视角拱门内侧暗幕'
   group.add(occluder)
+  occluder.userData.pickId = 'portal'
+  pickables.push(occluder)
 
   const highlightGroup = new THREE.Group()
   highlightGroup.name = '拱门高亮'
@@ -2333,7 +2339,7 @@ function buildGround(
   parent.add(rockMesh)
 
   slabMaterials.push(
-    { material: grassMat, glassOpacity: 0.48, solidOpacity: 1 },
+    { material: grassMat, glassOpacity: 0.44, solidOpacity: 1 },
     { material: soilSideMat, glassOpacity: 0.82, solidOpacity: 1 },
     { material: rockMat, glassOpacity: 0.78, solidOpacity: 1 },
   )
@@ -2881,6 +2887,7 @@ function disposeWorld(): void {
   slabMeshes = []
   groundLid = null
   undergroundBounds.makeEmpty()
+  xrayFocus = false
   labelDefs.value = []
   terrainGroup = null
   undergroundGroup = null
@@ -3017,9 +3024,11 @@ function rebuildScene(): void {
 
 function applyVisibility(): void {
   const mode = viewMode.value
-  if (terrainGroup) terrainGroup.visible = mode !== 'underground'
+  const xray = mode === 'panorama' && xrayFocus
+  xrayMode.value = xray
+  if (terrainGroup) terrainGroup.visible = mode !== 'underground' && !xray
   if (undergroundGroup) undergroundGroup.visible = mode !== 'ground'
-  if (thermalGroup) thermalGroup.visible = true
+  if (thermalGroup) thermalGroup.visible = !xray
   if (helpersGroup) helpersGroup.visible = mode !== 'ground'
 
   const groundSolid = mode === 'ground'
@@ -3032,8 +3041,9 @@ function applyVisibility(): void {
   for (const mesh of slabMeshes) {
     mesh.renderOrder = groundSolid ? 0 : mesh.userData.isSoil ? 7 : 6
   }
-  if (groundLid) groundLid.visible = groundSolid
-  if (portalRuntime) portalRuntime.occluder.visible = groundSolid
+  if (groundLid) groundLid.visible = groundSolid && !xray
+  if (portalRuntime) portalRuntime.occluder.visible = groundSolid && !xray
+  labelsDirty = true
 }
 
 function syncHighlights(): void {
@@ -3044,8 +3054,8 @@ function syncHighlights(): void {
 
   for (const route of routeRuntimes) {
     const on = active.has(route.id)
-    route.outerMat.opacity = on ? 0.7 : mode === 'panorama' ? 0.44 : 0.54
-    route.outerMat.emissiveIntensity = on ? 1.3 : mode === 'panorama' ? 0.72 : 0.52
+    route.outerMat.opacity = on ? 0.7 : mode === 'panorama' ? 0.48 : 0.54
+    route.outerMat.emissiveIntensity = on ? 1.3 : mode === 'panorama' ? 0.82 : 0.52
     route.innerMat.opacity = on ? 0.46 : mode === 'panorama' ? 0.3 : 0.34
     route.ribMat.color.setHex(on ? 0xffd898 : 0x86aabe)
     route.ribMat.emissive.set(on ? ACTIVE_CSS : route.colorHex)
@@ -3078,13 +3088,20 @@ function syncHighlights(): void {
     const baseColor = temp.abnormal ? colorHot : colorCool
     const shownColor = on ? colorActive : baseColor
     temp.active = on
+    temp.coreMat.depthTest = !on
+    temp.coreMat.depthWrite = !on
+    temp.wireMat.depthTest = !on
+    temp.haloMat.depthTest = !on
+    temp.core.renderOrder = on ? 12 : 0
+    temp.wire.renderOrder = on ? 13 : 0
+    temp.halo.renderOrder = on ? 14 : 9
     temp.coreMat.color.copy(shownColor)
     temp.coreMat.emissive.copy(shownColor)
     temp.coreMat.emissiveIntensity = on ? 2.65 : temp.abnormal ? 1.65 : 0.9
     temp.wireMat.color.copy(shownColor)
-    temp.wireMat.opacity = on ? 0.92 : 0.6
+    temp.wireMat.opacity = on ? 0.95 : 0.46
     temp.haloMat.color.copy(shownColor)
-    temp.haloMat.opacity = on ? 0.96 : temp.abnormal ? 0.76 : 0.5
+    temp.haloMat.opacity = on ? 0.98 : temp.abnormal ? 0.62 : 0.42
     temp.halo.scale.setScalar(temp.haloBase)
   }
 
@@ -3220,6 +3237,11 @@ function applyCameraFocus(
 
 function fitViewOnly(animate: boolean): void {
   lastCameraRequest = 'view'
+  if (xrayFocus) {
+    xrayFocus = false
+    applyVisibility()
+    syncHighlights()
+  }
   const mode = viewMode.value
   const compact = isCompact.value
   let box = siteBox.clone()
@@ -3260,11 +3282,16 @@ function computeTargetFocus(
   let singleDir: THREE.Vector3 | null = null
   let singleSection: SectionRuntime | null = null
   let included = 0
+  let tempCount = 0
+  let portalCount = 0
+  let sectionCount = 0
+  let routeCount = 0
   for (const id of ids) {
     if (!findEntityVisible(id)) continue
     if (id === 'portal' && portalRuntime) {
       box.union(portalRuntime.focusBox)
       included += 1
+      portalCount += 1
       if (ids.length === 1) singleDir = portalRuntime.focusDir.clone()
       continue
     }
@@ -3272,6 +3299,7 @@ function computeTargetFocus(
     if (section) {
       box.union(section.focusBox)
       included += 1
+      sectionCount += 1
       if (ids.length === 1) {
         singleDir = section.focusDir.clone()
         singleSection = section
@@ -3282,17 +3310,24 @@ function computeTargetFocus(
     if (route) {
       box.union(route.focusBox)
       included += 1
+      routeCount += 1
       continue
     }
     const temp = tempRuntimes.find((item) => item.id === id)
     if (temp) {
       box.union(temp.focusBox)
       included += 1
+      tempCount += 1
       if (ids.length === 1) singleDir = TEMP_DIR.clone()
     }
   }
   if (included === 0 || box.isEmpty()) return null
   let direction = singleDir ?? PANORAMA_DIR.clone()
+  if (ids.length > 1) {
+    if (sectionCount === 0 && routeCount === 0 && tempCount > 0) {
+      direction = portalCount > 0 ? PORTAL_DIR.clone() : TEMP_DIR.clone()
+    }
+  }
   if (singleSection && direction.y < 0.29) {
     direction = direction.clone()
     direction.y = 0.29
@@ -3304,6 +3339,19 @@ function computeTargetFocus(
 function focusTargetsOrView(animate: boolean): void {
   lastCameraRequest = 'targets'
   const ids = visibleTargetIds.value
+  const nextXray =
+    viewMode.value === 'panorama' &&
+    ids.length > 0 &&
+    ids.every(
+      (id) =>
+        sectionRuntimes.some((section) => section.id === id) ||
+        routeRuntimes.some((route) => route.id === id),
+    )
+  if (nextXray !== xrayFocus) {
+    xrayFocus = nextXray
+    applyVisibility()
+    syncHighlights()
+  }
   const focus = computeTargetFocus(ids)
   if (focus) {
     const compact = isCompact.value
@@ -3419,7 +3467,7 @@ function layoutLabels(): void {
   const projected = new THREE.Vector3()
   let shown = 0
   let inactiveTempShown = 0
-  const inactiveTempLimit = viewMode.value === 'ground' ? 1 : 2
+  const inactiveTempLimit = active.has('portal') ? 0 : viewMode.value === 'ground' ? 1 : 2
 
   for (const label of candidates) {
     if (shown >= maxVisible) break
@@ -3509,11 +3557,20 @@ function pickFromEvent(event: PointerEvent): string | null {
   pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
   raycaster.setFromCamera(pointerNdc, camera)
   const hits = raycaster.intersectObjects(pickables, false)
+  const routeIds = new Set(routeRuntimes.map((route) => route.id))
+  let fallback: string | null = null
   for (const hit of hits) {
     const id = hit.object.userData.pickId
-    if (typeof id === 'string' && findEntityVisible(id)) return id
+    if (hit.object === portalRuntime?.occluder) {
+      if (portalRuntime.occluder.visible) return 'portal'
+      continue
+    }
+    if (typeof id !== 'string' || !findEntityVisible(id)) continue
+    // 断面与测温点优先于其半透明外壳与巷道体，避免标记被大面遮挡。
+    if (id !== 'portal' && !routeIds.has(id)) return id
+    if (!fallback) fallback = id
   }
-  return null
+  return fallback
 }
 
 function chooseTarget(id: string): void {
@@ -3786,6 +3843,7 @@ defineExpose({ resetView })
       </div>
       <div class="scene-meta__tags">
         <span class="meta-tag meta-tag--epoch"><i></i>期次 {{ epochText }}</span>
+        <span v-if="xrayMode" class="meta-tag meta-tag--xray">井下聚焦</span>
         <span v-if="normalized.demo" class="meta-tag meta-tag--demo">示例数据</span>
         <span class="meta-tag meta-tag--model">示意模型</span>
         <span class="meta-tag meta-tag--coord">东北高 · 米制</span>
@@ -3879,6 +3937,7 @@ defineExpose({ resetView })
       :class="{ 'is-active': isTarget(label.id) }"
       :style="{ '--tone': label.color }"
       :data-mine-label="label.id"
+      :aria-label="`定位到${displayLabelText(label)}`"
       @click="chooseTarget(label.id)"
     >
       <span class="label-text">{{ displayLabelText(label) }}</span>
@@ -4112,6 +4171,12 @@ defineExpose({ resetView })
 
 .meta-tag--model {
   color: #a4c8d4;
+}
+
+.meta-tag--xray {
+  border-color: rgba(112, 229, 221, 0.3);
+  background: rgba(11, 54, 59, 0.48);
+  color: #a5f1e9;
 }
 
 .legend-card {
@@ -4622,6 +4687,3 @@ defineExpose({ resetView })
 }
 
 </style>
-
-
-// @@MOUNT_AND_TEMPLATE@@
